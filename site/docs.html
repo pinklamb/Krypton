@@ -32,55 +32,13 @@
 <h2 id="start">Get started</h2>
 <p>You need <b>Docker</b> (<a href="https://docs.docker.com/get-docker/">Docker Desktop</a> on macOS and Windows, Docker Engine on Linux) and <b>git</b>. Krypton runs inside Docker, so there is nothing else to install: no Rust, no Python.</p>
 <ol class="steps">
-<li><b>Get Krypton</b>Clone it once, anywhere outside your project (your home folder is a good place), and build its Docker image. The first build takes a few minutes.
-<pre><code><span class="p">$</span> <span class="cm">git clone https://github.com/pinklamb/Krypton.git ~/Krypton</span>
-<span class="p">$</span> <span class="cm">docker build -t krypton ~/Krypton/client</span></code></pre>
-In PowerShell, use <code>$HOME\Krypton</code> in place of <code>~/Krypton</code>. If you clone it somewhere else, set <code>KRYPTON_SRC</code> to that folder so <code>krypton update</code> can find it.</li>
-<li><b>Add the krypton command</b>Paste one of these into your terminal so <code>krypton</code> works in any folder. On macOS, Linux and Git Bash (add it to <code>~/.bashrc</code> or <code>~/.zshrc</code> to keep it):
-<pre><code>krypton() {
-  local image="${KRYPTON_IMAGE:-krypton}" src="${KRYPTON_SRC:-$HOME/Krypton}" here="$PWD" status
-  command -v docker &gt;/dev/null || { echo "krypton: Docker is not installed. Install Docker Desktop (https://docs.docker.com/get-docker/), then run this again." &gt;&amp;2; return 11; }
-  if [ "$1" = update ]; then
-    git -C "$src" pull --ff-only || { echo "krypton: could not update the code in $src. Check your internet connection (and KRYPTON_SRC, if the clone is elsewhere), then run krypton update again." &gt;&amp;2; return 12; }
-    docker build -t "$image" "$src/client" || { echo "krypton: could not build the image from $src/client. Check that Docker is running and has disk space, then run krypton update again." &gt;&amp;2; return 12; }
-    echo "Krypton is up to date."; return
-  fi
-  command -v cygpath &gt;/dev/null &amp;&amp; here="$(cygpath -w "$PWD")"
-  MSYS_NO_PATHCONV=1 docker run --rm --pull never $([ -t 0 ] &amp;&amp; echo -it) $([ $# -eq 0 ] || [ "$1" = setup ] &amp;&amp; echo -p 127.0.0.1:7777:7777) \
-    -v krypton-home:/krypton-home -v "$here:/repo" "$image" "$@"
-  status=$?
-  if [ "$status" -eq 125 ]; then
-    docker info &gt;/dev/null 2&gt;&amp;1 || { echo "krypton: Docker is not running. Start Docker Desktop, then run this again." &gt;&amp;2; return 11; }
-    echo "krypton: the $image image is not built yet. Run: docker build -t $image $src/client" &gt;&amp;2; return 12
-  fi
-  if [ "$status" -eq 75 ]; then krypton update; return; fi
-  return "$status"
-}</code></pre>
-In PowerShell (add it to your <code>$PROFILE</code> to keep it):
-<pre><code>function krypton {
-  $image = if ($env:KRYPTON_IMAGE) { $env:KRYPTON_IMAGE } else { 'krypton' }
-  $src = if ($env:KRYPTON_SRC) { $env:KRYPTON_SRC } else { Join-Path $HOME 'Krypton' }
-  if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-    [Console]::Error.WriteLine('krypton: Docker is not installed. Install Docker Desktop (https://docs.docker.com/get-docker/), then run this again.'); $global:LASTEXITCODE = 11; return
-  }
-  if ($args.Count -gt 0 -and $args[0] -eq 'update') {
-    git -C $src pull --ff-only
-    if ($LASTEXITCODE -ne 0) { [Console]::Error.WriteLine("krypton: could not update the code in $src. Check your internet connection (and KRYPTON_SRC, if the clone is elsewhere), then run krypton update again."); $global:LASTEXITCODE = 12; return }
-    docker build -t $image (Join-Path $src 'client')
-    if ($LASTEXITCODE -ne 0) { [Console]::Error.WriteLine("krypton: could not build the image from $src\client. Check that Docker is running and has disk space, then run krypton update again."); $global:LASTEXITCODE = 12; return }
-    'Krypton is up to date.'; return
-  }
-  $tty = @(); if (-not [Console]::IsInputRedirected) { $tty = @('-it') }
-  $port = @(); if ($args.Count -eq 0 -or $args[0] -eq 'setup') { $port = @('-p', '127.0.0.1:7777:7777') }
-  docker run --rm --pull never @tty @port -v krypton-home:/krypton-home -v "${PWD}:/repo" $image @args
-  if ($LASTEXITCODE -eq 125) {
-    docker info *&gt; $null
-    if ($LASTEXITCODE -ne 0) { [Console]::Error.WriteLine('krypton: Docker is not running. Start Docker Desktop, then run this again.'); $global:LASTEXITCODE = 11; return }
-    [Console]::Error.WriteLine("krypton: the $image image is not built yet. Run: docker build -t $image $src\client"); $global:LASTEXITCODE = 12; return
-  }
-  if ($LASTEXITCODE -eq 75) { krypton update }
-}</code></pre>
-When a new version is out, Krypton says so after a scan or setup (at most once a day, only at a terminal, never in CI) and asks <i>Update now?</i>; answer yes and the command updates your clone (<code>git pull</code>) and rebuilds the image. <code>krypton update</code> does the same any time.</li>
+<li><b>Install Krypton</b>Run the installer once. It clones Krypton into your home folder, builds its Docker image (the first build takes a few minutes) and puts a <code>krypton</code> command on your PATH, so it works in any folder.
+<pre><code><span class="cm"># macOS, Linux, WSL, Git Bash</span>
+<span class="p">$</span> <span class="cm">curl -fsSL https://raw.githubusercontent.com/pinklamb/Krypton/main/install.sh | sh</span>
+
+<span class="cm"># Windows PowerShell (the command also works in cmd)</span>
+<span class="p">&gt;</span> <span class="cm">irm https://raw.githubusercontent.com/pinklamb/Krypton/main/install.ps1 | iex</span></code></pre>
+Open a new terminal afterwards if it says it added a folder to your PATH. To read the installer first, clone <a href="https://github.com/pinklamb/Krypton">the repository</a> and run <code>sh install.sh</code> (or <code>powershell -ExecutionPolicy Bypass -File install.ps1</code>) from the clone. When a new version is out, Krypton says so after a scan or setup (at most once a day, only at a terminal, never in CI) and asks <i>Update now?</i>; <code>krypton update</code> does the same any time, and so does running the installer again.</li>
 <li><b>Set it up in your project</b>Go to your project's folder (<code>cd your-project</code>) and run <code>krypton</code>. It logs you in with GitHub (a short code you approve on github.com), maps your codebase and shows its score today, then suggests a target score (change it if you like), and asks for max tries, what happens when the agent is stuck, and whether to write the GitHub pull request gate for you. Answer in the terminal, or open the link it prints and click your settings on a local dashboard.
 <pre class="term" data-splash role="img" aria-label="Running krypton: a lavender diamond pulses beside the Krypton name, then the codebase map starts"><code><span class="p">$</span> <span class="cm">krypton</span></code></pre></li>
 <li><b>Turn on the pull request gate</b>If you chose a gate, setup wrote <code>.github/workflows/krypton.yml</code> in your project. Commit and push it; from the next pull request on, its checks show one Krypton gate line. Your settings stay in <code>.krypton/</code>, which git never sees.

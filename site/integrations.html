@@ -95,7 +95,7 @@ jobs:
 <pre><code>git clone https://github.com/pinklamb/Krypton.git ~/Krypton
 docker build -t krypton ~/Krypton/client
 docker run --rm -v "$PWD:/repo" krypton scan .</code></pre>
-<p>Your project is mounted at <code>/repo</code>. The image has git in it, so <code>--base</code>, <code>order</code> and <code>--log</code> work on your repository's history. For everyday use, the <code>krypton</code> helper from <a href="docs#start">Get started</a> wraps this command, and <code>krypton update</code> pulls the newest code into your clone and rebuilds the image.</p>
+<p>Your project is mounted at <code>/repo</code>. The image has git in it, so <code>--base</code>, <code>order</code> and <code>--log</code> work on your repository's history. For everyday use, the <code>krypton</code> command the installer puts on your PATH (<a href="docs#start">Get started</a>) wraps this command, and <code>krypton update</code> pulls the newest code into your clone and rebuilds the image.</p>
 
 <h2 id="local">On your computer</h2>
 <p>Two pages open in your browser. Both run on your machine, and neither is hosted anywhere.</p>

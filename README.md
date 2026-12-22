@@ -40,7 +40,7 @@ krypton order . --subdir src --model gpt-4o           # should this prompt's fil
 
 ### The pull request gate
 
-The same check runs on GitHub for every pull request, on GitHub's machine: no account, no secret, nothing sent to Krypton. Add `.github/workflows/krypton.yml`:
+The same check runs on GitHub for every pull request, on GitHub's machine: no account, no secret, nothing sent to Krypton. `krypton setup` writes the workflow for you with your rule (answer yes to *Check pull requests on GitHub too?*, or `krypton setup --workflow on`); commit and push it. Or write `.github/workflows/krypton.yml` yourself:
 
 ```yaml
 name: Krypton

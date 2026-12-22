@@ -76,7 +76,7 @@
 
 
 <h2 id="ci">The pull request gate</h2>
-<p>The rule your push check uses, on every pull request, as a GitHub check that passes or fails. It runs on GitHub's machine: Krypton is built there from the version you pin and scores the pull request against its base. No account, no secret, nothing sent to Krypton. Add <code>.github/workflows/krypton.yml</code>:</p>
+<p>The rule your push check uses, on every pull request, as a GitHub check that passes or fails. It runs on GitHub's machine: Krypton is built there from the version you pin and scores the pull request against its base. No account, no secret, nothing sent to Krypton. <code>krypton setup</code> writes the workflow for you with your rule (answer yes to <i>Check pull requests on GitHub too?</i>, or run <code>krypton setup --workflow on</code>), then commit and push it. Running setup again with another rule rewrites it; a workflow of your own is never touched. Or write <code>.github/workflows/krypton.yml</code> yourself:</p>
 <pre><code>name: Krypton
 on: pull_request
 permissions:

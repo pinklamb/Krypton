@@ -44,6 +44,7 @@ mod setup_command;
 mod setup_page;
 mod tokens;
 mod update;
+mod workflow;
 
 const USAGE: &str = "usage: krypton setup | scan REPO | impact [REPO] | order REPO | review | restore --run N | gate --base SHA | update";
 

@@ -81,7 +81,7 @@
 <p>The rule is <b>never worse</b> (a change fails only if it lowers the purity score) or <b>target</b> (the files a change touches must reach your target; the rest of the codebase is never judged). With the push check on, setup installs a git pre-push hook that applies the rule on your machine before every <code>git push</code>; see <a href="#push">The push check</a>.</p>
 <pre><code>krypton                                                               # terminal or local dashboard
 krypton setup --page                                                  # straight to the dashboard link
-krypton setup --mode manual|auto --target 70 --runs 3 --gate target --hook on  # no questions</code></pre>
+krypton setup --mode manual|auto --target 70 --runs 3 --gate target --hook on --workflow on  # no questions</code></pre>
 <ul><li><b>Ask me</b>: your agent builds a review page on your computer, styled by your <code>themes.md</code> (setup writes a starter one). You keep the best try or send it back before anything reaches GitHub.</li>
 <li><b>Auto</b>: Krypton keeps the best run and the agent carries on.</li></ul>
 <p>Change it later with <code>krypton setup</code> or in the review page&rsquo;s Settings panel. It&rsquo;s saved in <code>.krypton/settings.json</code>, which git never sees, and <code>krypton review --auto</code> or <code>--manual</code> overrides it for one run.</p>

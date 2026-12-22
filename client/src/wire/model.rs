@@ -1,4 +1,4 @@
-//! The request body of POST /v1/score, written as the server's `wire_schema.json` describes it (wire version 1).
+//! The engine's request body, as `engine/src/score/request.rs` reads it (wire version 1).
 
 use std::collections::BTreeMap;
 

@@ -1,6 +1,6 @@
-//! `krypton scan REPO [--level relaxed|standard|strict] [--base REF] [--full] [--names] [--json] [--save FILE] [--log] [--ticket TEXT] [--summary FILE] [--no-loader] [--quiet]`: build the tree of every source file under
-//! REPO on this machine, send only the tree to the Krypton server and print its review. The server never receives source text; names, strings and
-//! comments stay here, and `--names` puts the real function names back into the review locally. `--log` also adds the run to `.krypton/runs.jsonl` and
+//! `krypton scan REPO [--level relaxed|standard|strict] [--base REF] [--full] [--json] [--save FILE] [--log] [--ticket TEXT] [--summary FILE] [--no-loader] [--quiet]`: build the tree of every source file under
+//! REPO on this machine, score it here with the Krypton engine and print the review. Nothing leaves this machine. The engine sees function
+//! names as digests (the tree format is the one the old scoring server took); every view of the answer puts the real names back. `--log` also adds the run to `.krypton/runs.jsonl` and
 //! saves an attempt (a patch) so the run can be put back; `--summary FILE` writes the scores with real names for `krypton comment`.
 //!
 //! At a terminal the review is short (see `report.rs`): Krypton's mark above the purity score, and the most tangled functions under their real
@@ -18,13 +18,12 @@ use serde_json::Value;
 use crate::attempts;
 use crate::coverage::Coverage;
 use crate::diff::changed_since;
-use crate::http::Server;
 use crate::loader::{self, Loader};
 use crate::runlog;
 use crate::Failure;
 
 const USAGE: &str =
-    "usage: krypton scan REPO [--level relaxed|standard|strict] [--base REF] [--full] [--names] [--json] [--save FILE] [--log] [--ticket TEXT] [--summary FILE] [--no-loader] [--quiet]";
+    "usage: krypton scan REPO [--level relaxed|standard|strict] [--base REF] [--full] [--json] [--save FILE] [--log] [--ticket TEXT] [--summary FILE] [--no-loader] [--quiet]";
 const EXTENSIONS: [&str; 9] = ["py", "js", "jsx", "mjs", "cjs", "ts", "mts", "cts", "tsx"];
 pub const SKIP_DIRS: [&str; 12] =
     [".git", "node_modules", "dist", "build", "venv", ".venv", "__pycache__", "target", ".next", "coverage", "vendor", "site-packages"];
@@ -46,7 +45,6 @@ enum Shape {
 
 /// How the answer is shown.
 struct Output {
-    names: bool,
     shape: Shape,
 }
 
@@ -63,7 +61,6 @@ impl Output {
 struct Options {
     repo: PathBuf,
     level: String,
-    server: Option<String>,
     output: Output,
     no_loader: bool,
     base: Option<String>,
@@ -81,8 +78,7 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
     let mut options = Options {
         repo: PathBuf::new(),
         level: "standard".to_string(),
-        server: None,
-        output: Output { names: false, shape: Shape::Auto },
+        output: Output { shape: Shape::Auto },
         no_loader: false,
         base: None,
         save: None,
@@ -95,7 +91,7 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
     while let Some(word) = words.next() {
         let mut value = |flag: &str| words.next().cloned().ok_or_else(|| usage(&format!("{flag} needs a value")));
         match word.as_str() {
-            "--names" => options.output.names = true,
+            "--names" => {} // real names are always shown now; kept so older scripts still run
             "--json" => options.output.want(Shape::Json),
             "--full" => options.output.want(Shape::Full),
             "--no-loader" => options.no_loader = true,
@@ -104,7 +100,6 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
             "--ticket" => options.ticket = value("--ticket")?,
             "--summary" => options.summary = Some(PathBuf::from(value("--summary")?)),
             "--base" => options.base = Some(value("--base")?),
-            "--server" => options.server = Some(value("--server")?),
             "--save" => options.save = Some(PathBuf::from(value("--save")?)),
             "--level" => {
                 options.level = value("--level")?;
@@ -148,7 +143,7 @@ pub fn source_files(root: &Path) -> Result<Vec<String>, Failure> {
     Ok(found.into_iter().collect())
 }
 
-/// Put the real names back where the server wrote their digests.
+/// Put the real names back where the review wrote their digests.
 fn put_names_back(text: &str, names: &Names) -> Result<String, Failure> {
     let table: Value = serde_json::to_value(names).map_err(|error| Failure::Output(error.to_string()))?;
     let restored = table
@@ -217,11 +212,11 @@ pub fn run(args: &[String]) -> Result<(), Failure> {
     }
     let (body, names, sent) = build_body(&options, &files, loader.as_ref())?;
     let mut coverage = Coverage::survey(&options.repo)?;
-    note(loader.as_ref(), options.output.quiet(), &format!("sending {} KB of tree (no source text) ...", body.len() / 1000));
+    note(loader.as_ref(), options.output.quiet(), "scoring ...");
     if let Some(active) = &loader {
-        active.stage("Scoring on the Krypton server");
+        active.stage("Scoring");
     }
-    let answer = Server::from_flag(options.server.as_deref())?.post("/v1/score", &body)?;
+    let answer = crate::scoring::score_body(&body)?;
     if let Some(active) = loader {
         active.finish();
     }
@@ -252,7 +247,7 @@ fn show(options: &Options, answer: &Value, names: &Names, coverage: &Coverage) -
         let mut shown = result.clone();
         let covered = serde_json::to_value(coverage).map_err(|error| Failure::Output(error.to_string()))?;
         shown.as_object_mut().map(|fields| fields.insert("coverage".to_string(), covered));
-        println!("{}", serde_json::to_string_pretty(&shown).map_err(|error| Failure::Output(error.to_string()))?);
+        println!("{}", put_names_back(&serde_json::to_string_pretty(&shown).map_err(|error| Failure::Output(error.to_string()))?, names)?);
         return Ok(());
     }
     if options.output.shape == Shape::Auto && io::stdout().is_terminal() {
@@ -263,7 +258,7 @@ fn show(options: &Options, answer: &Value, names: &Names, coverage: &Coverage) -
         print!("{}", crate::report::compact(&run, result, usage, &crate::report::Target { folder: &options.repo.display().to_string(), notes: &notes }, color));
         return Ok(());
     }
-    print_review(result, usage, options.output.names.then_some(names))?;
+    print_review(result, usage, names)?;
     println!("{}", coverage.markdown());
     Ok(())
 }
@@ -285,10 +280,10 @@ fn record(options: &Options, result: &Value, names: &Names) -> Result<(), Failur
     Ok(())
 }
 
-/// The review as text, with the real names put back when asked, and a one-line total.
-fn print_review(result: &Value, usage: &Value, names: Option<&Names>) -> Result<(), Failure> {
+/// The review as text, with the real names put back, and a one-line total.
+fn print_review(result: &Value, usage: &Value, names: &Names) -> Result<(), Failure> {
     let summary = result.get("summary_markdown").and_then(Value::as_str).unwrap_or_default();
-    println!("{}", if let Some(names) = names { put_names_back(summary, names)? } else { summary.to_string() });
+    println!("{}", put_names_back(summary, names)?);
     let number = |value: Option<&Value>| value.map_or_else(|| "?".to_string(), ToString::to_string);
     println!(
         "purity {}% ({}) | {} files, {} nodes, scored in {} ms",

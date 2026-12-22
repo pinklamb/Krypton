@@ -1,4 +1,4 @@
-//! The client half of the scoring server: turn a source file into the wire format (`POST /v1/score`), with every node of its tree.
+//! Turn a source file into the engine's request format (wire version 1), with every node of its tree.
 //! It was first written as a reference client in Python, and a private parity check holds this one to the same result.
 
 mod attributes;
@@ -42,7 +42,7 @@ const DEFAULT_MARKERS: [&str; 3] = ["@generated", "DO NOT EDIT", "auto-generated
 pub enum WireError {
     Walk(WalkError),
     Regex(regex::Error),
-    /// The config overrides are not what the server accepts, or are not JSON.
+    /// The config overrides are not what the engine accepts, or are not JSON.
     Config(String),
 }
 
@@ -75,7 +75,7 @@ pub struct ClientConfig {
     pub generated_markers: Vec<String>,
     pub detect_vendored: bool,
     pub imports: ImportConfig,
-    /// Sent to the server unchanged as `options.config`.
+    /// Sent to the engine unchanged as `options.config`.
     pub overrides: Value,
 }
 

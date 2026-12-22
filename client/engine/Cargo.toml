@@ -1,0 +1,19 @@
+[package]
+name = "krypton-engine"
+version = "2.3.0"
+edition = "2021"
+description = "Krypton scoring engine: a syntax tree in, the score, flags and hints out. Runs inside the krypton command on your machine."
+publish = false
+
+[lib]
+name = "krypton_engine"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_path_to_error = "0.1"
+sha2 = "0.10"
+regex = "1"
+
+[lints]
+workspace = true

@@ -17,8 +17,8 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
+use crate::gate::Gate;
 use crate::setup_command::{parse_runs, parse_target, Mode, Settings};
-use crate::workflow::Gate;
 use crate::Failure;
 
 /// Where the page listens when `KRYPTON_LISTEN` is not set: this computer only.
@@ -168,7 +168,7 @@ pub fn parse_form(body: &str, baseline: Option<i64>) -> Result<Settings, String>
     let target = field("target").as_deref().and_then(parse_target).ok_or("The target is a whole number from 0 to 90 (no code scores above 90).")?;
     let max_runs = field("runs").as_deref().and_then(parse_runs).ok_or("Max tries is a whole number from 1 to 10.")?;
     let mode = field("mode").as_deref().and_then(Mode::parse).ok_or("Choose Ask me or Auto.")?;
-    let gate = field("gate").as_deref().and_then(Gate::parse).ok_or("Choose whether to set up the pull request gate.")?;
+    let gate = field("gate").as_deref().and_then(Gate::parse_answer).ok_or("Choose the rule each change should meet.")?;
     let hook = field("hook").as_deref().and_then(crate::setup_command::parse_yes_no).ok_or("Choose whether to check each push on this computer.")?;
     Ok(Settings { mode, target, max_runs, baseline, gate, hook })
 }
@@ -378,9 +378,9 @@ fn page(current: &Settings, problem: Option<&str>, theme: Theme) -> String {
     let error = problem.map_or_else(String::new, |text| format!("<p class=err>{text}</p>"));
     let runs: String = [1, 2, 3, 5, 10].iter().map(|runs| choice("runs", &runs.to_string(), &runs.to_string(), *runs == current.max_runs)).collect();
     let modes = choice("mode", "manual", "Ask me", current.mode == Mode::Manual) + &choice("mode", "auto", "Auto", current.mode == Mode::Auto);
-    let gates: String = [(Gate::Off, "Not now"), (Gate::Worse, "Never worse"), (Gate::Target, "Target")]
+    let gates: String = [(Gate::Worse, "Never worse"), (Gate::Target, "Target")]
         .iter()
-        .map(|(gate, text)| choice("gate", gate.name(), text, *gate == current.gate))
+        .map(|(gate, text)| choice("gate", gate.name(), text, *gate == current.gate || (*gate == Gate::Worse && current.gate == Gate::Off)))
         .collect();
     let hooks = choice("hook", "on", "Check it", current.hook) + &choice("hook", "off", "Don't", !current.hook);
     format!(
@@ -389,11 +389,10 @@ fn page(current: &Settings, problem: Option<&str>, theme: Theme) -> String {
 <fieldset><legend>Target score for each ticket</legend><input type=number name=target min=0 max=90 value={target} required></fieldset>
 <fieldset><legend>Max tries on a function before it counts as stuck</legend>{runs}</fieldset>
 <fieldset><legend>When the agent is still stuck</legend>{modes}<p class=hint>Ask me: your agent builds a review page for the current ticket, styled by themes.md, and you decide before anything goes to GitHub. Auto: Krypton keeps the best run and the agent carries on.</p></fieldset>
-<fieldset><legend>Pull request gate on GitHub</legend>{gates}<p class=hint>Writes .github/workflows/krypton.yml; commit it to turn the gate on. Never worse: a pull request fails only if it lowers the purity score. Target: the files a pull request changes must reach your target; old code is never judged. An existing workflow is never overwritten.</p><p class=hint>So the comment on each pull request comes from Krypton rather than github-actions, <a href={app} target=_blank rel=noopener>install the Krypton app</a> on this repository once.</p></fieldset>
-<fieldset><legend>Before each git push on this computer</legend>{hooks}<p class=hint>Installs a git pre-push hook: every push is scored first with the same rule, and a push that breaks it is stopped, so pushes without a pull request are checked too. git push --no-verify skips it once. A pre-push hook of your own is never overwritten.</p></fieldset>
+<fieldset><legend>The rule each change must meet</legend>{gates}<p class=hint>Never worse: a change fails only if it lowers the purity score. Target: the files a change touches must reach your target; old code is never judged.</p></fieldset>
+<fieldset><legend>Before each git push on this computer</legend>{hooks}<p class=hint>Installs a git pre-push hook: every push is scored first with that rule, on this computer, and a push that breaks it is stopped. git push --no-verify skips it once. A pre-push hook of your own is never overwritten.</p></fieldset>
 <button type=submit>Save settings</button></form></main></body></html>",
         target = current.target,
-        app = crate::workflow::APP_INSTALL,
         head = head(theme),
         mark = theme.mark()
     )
@@ -410,8 +409,8 @@ mod tests {
     use std::net::{TcpListener, TcpStream};
 
     use super::{answer, cookie_value, local_host, local_origin, page, parse_form, same, secret, Session, Theme};
+    use crate::gate::Gate;
     use crate::setup_command::{Mode, Settings};
-    use crate::workflow::Gate;
 
     // A submitted form becomes the settings, and a wrong one says what is wrong.
     #[test]

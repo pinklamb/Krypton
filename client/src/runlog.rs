@@ -1,5 +1,5 @@
 //! The run log: one line per scored run in `.krypton/runs.jsonl`. A run keeps the purity and, for every function at or over the limit, how many
-//! times over it is. The real function names are written here, on this machine; the server only ever saw their digests.
+//! times over it is. The real function names are written here, on this machine; the engine only ever saw their digests.
 
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
@@ -158,7 +158,7 @@ fn waived_in(file: &Value, names: &Names) -> Vec<Waived> {
         .collect()
 }
 
-/// A run built from the server's answer, with the real names put back.
+/// A run built from the engine's answer, with the real names put back.
 ///
 /// # Errors
 ///

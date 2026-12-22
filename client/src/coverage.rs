@@ -1,7 +1,7 @@
 //! What a scan covered. Every file under the scanned folder is either scored or named here with the reason it was not, so an agent
 //! reading the review can say for certain what was checked: source files the ignore rules leave out (and which rule), dependency and
 //! build folders, kinds of file Krypton does not read (stylesheets, HTML, Rust, ...), files unchanged since `--base`, and files the
-//! server set aside (a bundled library, generated code, a file too large). Worked out on this machine from the same walk the scan uses;
+//! engine set aside (a bundled library, generated code, a file too large). Worked out on this machine from the same walk the scan uses;
 //! nothing here is sent anywhere.
 
 use std::collections::{BTreeMap, HashSet};
@@ -28,7 +28,7 @@ pub struct LeftOut {
 /// Everything a scan did and did not score.
 #[derive(Debug, Default, Serialize)]
 pub struct Coverage {
-    /// Source files the server scored.
+    /// Source files the engine scored.
     pub scored: usize,
     /// Source files (or whole folders of them) the ignore rules left out.
     pub ignored: Vec<LeftOut>,
@@ -38,12 +38,12 @@ pub struct Coverage {
     pub not_read: BTreeMap<String, usize>,
     /// With `--base`: source files left out because they did not change.
     pub unchanged: usize,
-    /// Files the server set aside, with its reason.
+    /// Files the engine set aside, with its reason.
     pub set_aside: Vec<LeftOut>,
     /// Files scored only as far as they parsed.
     pub parsed_with_errors: Vec<String>,
-    /// Anything else the server could not score, by error code.
-    pub server_errors: BTreeMap<String, String>,
+    /// Anything else the engine could not score, by error code.
+    pub engine_errors: BTreeMap<String, String>,
 }
 
 /// The walker the scan uses: the repository's ignore rules (with or without `.kryptonignore`), dependency folders never entered.
@@ -150,7 +150,7 @@ impl Coverage {
         }
     }
 
-    /// What the server says it scored, set aside or could not parse; `found` source files were found, `sent` of them were sent.
+    /// What the engine says it scored, set aside or could not parse; `found` source files were found, `sent` of them were sent.
     pub fn add_answer(&mut self, result: &Value, found: usize, sent: usize) {
         let list = |key: &str| result.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
         let text = |item: &Value, key: &str| item.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
@@ -163,7 +163,7 @@ impl Coverage {
             .iter()
             .map(|skip| LeftOut { path: text(skip, "filename"), reason: text(skip, "reason").replace('_', " "), source_files: None })
             .collect();
-        self.server_errors = result
+        self.engine_errors = result
             .get("errors")
             .and_then(Value::as_object)
             .into_iter()
@@ -199,8 +199,8 @@ impl Coverage {
 
     /// One line of the left-out list per reason, most important first.
     fn left_out_lines(&self) -> Vec<String> {
-        let mut lines: Vec<String> = self.set_aside.iter().map(|skip| format!("`{}`: set aside by the server ({})", skip.path, skip.reason)).collect();
-        lines.extend(self.server_errors.iter().map(|(code, message)| format!("{code}: {message}")));
+        let mut lines: Vec<String> = self.set_aside.iter().map(|skip| format!("`{}`: set aside by the engine ({})", skip.path, skip.reason)).collect();
+        lines.extend(self.engine_errors.iter().map(|(code, message)| format!("{code}: {message}")));
         lines.extend(self.parsed_with_errors.iter().map(|path| format!("`{path}`: did not fully parse, so only the parts that did were scored")));
         lines.extend(by_rule(&self.ignored));
         if self.unchanged > 0 {
@@ -316,7 +316,7 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
     }
 
-    // The server's answer fills in what was scored, set aside and unchanged, and the report names every one.
+    // The engine's answer fills in what was scored, set aside and unchanged, and the report names every one.
     #[test]
     fn test_coverage_report() {
         let mut coverage =
@@ -329,8 +329,8 @@ mod tests {
         coverage.add_answer(&answer, 6, 3);
         let text = coverage.markdown();
         assert!(text.contains("Scored 2 source files"), "the count scored: {text}");
-        assert!(text.contains("`assets/three.js`: set aside by the server (vendored name)"), "set aside: {text}");
-        assert!(text.contains("E_FILE_TOO_LARGE: big.py is over the size limit"), "server errors: {text}");
+        assert!(text.contains("`assets/three.js`: set aside by the engine (vendored name)"), "set aside: {text}");
+        assert!(text.contains("E_FILE_TOO_LARGE: big.py is over the size limit"), "engine errors: {text}");
         assert!(text.contains("`b.js`: did not fully parse"), "parse errors: {text}");
         assert!(text.contains("left out by `.kryptonignore`: `tests/` (3 source files)"), "ignored: {text}");
         assert!(text.contains("3 source files unchanged"), "unchanged: {text}");

@@ -1,10 +1,10 @@
 //! `krypton prepush [REMOTE [URL]]`: the check before a git push. Git runs the hook that `krypton setup` installs (see `hook.rs`) before
 //! every push and hands it one line per ref on standard input: `<local ref> <local sha> <remote ref> <remote sha>`. For each branch being
-//! pushed, Krypton scores the code at the commit the remote has now and at the commit being pushed, and applies the pull request gate's
-//! rule: never worse (the default), or, when setup's gate is the target, the files the push changes must reach the target.
+//! pushed, Krypton scores the code at the commit the remote has now and at the commit being pushed, on this machine, and applies the rule
+//! setup chose (see `gate.rs`): never worse (the default), or the files the push changes must reach the target.
 //!
-//! A push that breaks the rule exits 1, and git stops it (`git push --no-verify` skips the check once). A push Krypton cannot score (no
-//! login, the server down, a commit this clone does not have) goes ahead with a warning, so the check never traps anyone. Tags, deleted
+//! A push that breaks the rule exits 1, and git stops it (`git push --no-verify` skips the check once). A push Krypton cannot score (a
+//! file that will not parse, a commit this clone does not have) goes ahead with a warning, so the check never traps anyone. Tags, deleted
 //! branches and a new branch with no remote default to compare against are not checked, and the line says so.
 
 use std::fs;
@@ -12,10 +12,9 @@ use std::io::{self, BufRead};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use crate::comment_command::{gate_line, waiver_notes, NewCode};
+use crate::gate::{gate_line, waiver_notes, Gate, NewCode};
 use crate::runlog::{self, Run};
 use crate::setup_command;
-use crate::workflow::Gate;
 use crate::Failure;
 
 /// One ref git is about to push.
@@ -46,7 +45,7 @@ enum Rule {
 }
 
 impl Rule {
-    /// The rule setup chose for the pull request gate; never worse when setup has not chosen the target.
+    /// The rule setup chose; never worse when setup has not chosen the target.
     fn from_settings(repo: &Path) -> Result<Self, Failure> {
         let settings = setup_command::saved(repo)?;
         Ok(match settings {
@@ -57,7 +56,7 @@ impl Rule {
 
     fn words(self) -> String {
         match self {
-            Self::NeverWorse => "it makes the code worse (the never-worse gate)".to_string(),
+            Self::NeverWorse => "it makes the code worse (the never-worse rule)".to_string(),
             Self::Target(target) => format!("the code it changes scores below your target of {target}"),
         }
     }

@@ -1,4 +1,4 @@
-//! Line shapes and the text helpers that must agree with Python's `str` methods, because the server compares their results.
+//! Line shapes and the text helpers that must agree with Python's `str` methods, because the engine compares their results.
 
 #![allow(
     clippy::arithmetic_side_effects,
@@ -54,7 +54,7 @@ pub fn longest_line(text: &str) -> usize {
 /// One physical line: its length in characters and the `[start, end)` runs of visible characters.
 pub type LineShape = (usize, Vec<(usize, usize)>);
 
-/// What the server needs to rebuild a same-shape skeleton of the file without seeing its text.
+/// What the engine needs to rebuild a same-shape skeleton of the file without seeing its text.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct Shapes {
     /// Per physical line: its length in characters and the `[start, end)` runs of visible characters.

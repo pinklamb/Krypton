@@ -1,7 +1,6 @@
-//! `krypton setup [REPO] [--page [--theme cocoa|blossom]] [--mode manual|auto] [--target N] [--runs N] [--gate off|worse|target] [--no-map]`: set up Krypton for one
+//! `krypton setup [REPO] [--page [--theme cocoa|blossom]] [--mode manual|auto] [--target N] [--runs N] [--gate worse|target] [--hook on|off] [--no-map]`: set up Krypton for one
 //! repository, once.
 //!
-//! 0. It logs you in with GitHub if you are not yet (`krypton login`): the server scores only for a logged-in user.
 //! 1. It maps the whole codebase (an ordinary scan) and shows its purity today: the baseline.
 //! 2. It asks for the **target**: the purity a ticket's code should reach. Set it above the baseline and every change the agent makes
 //!    lifts the code it touches, so the rest of the codebase gets cleaner a ticket at a time. It suggests one from the baseline: a step
@@ -9,11 +8,10 @@
 //! 3. It asks for **max tries**: how many runs the agent gets on a function before Krypton calls it stuck.
 //! 4. It asks what happens when the agent is stuck: **ask me** (the agent builds a local review page for the current ticket, styled by
 //!    `themes.md`) or **auto** (Krypton puts back the best run and the agent carries on).
-//! 5. It asks whether to set up the **pull request gate** on GitHub: never worse (a pull request fails only if it lowers the score) or
-//!    target (the files a pull request changes must reach the target), and writes `.github/workflows/krypton.yml` for it (see
-//!    `workflow.rs`). That file is never overwritten, and nothing is committed: committing it turns the gate on.
+//! 5. It asks for the **rule** each change is held to (see `gate.rs`): never worse (a change fails only if it lowers the score) or
+//!    target (the files a change touches must reach the target).
 //! 6. It asks whether to **check each push on this computer** first: a git pre-push hook (see `hook.rs`) that scores the commits being
-//!    pushed with the same rule and stops a push that breaks it, for pushes made without a pull request.
+//!    pushed with that rule and stops a push that breaks it.
 //!
 //! The questions are asked in the terminal, or, with `--page` (or by answering "browser" to the first question), on a one-time local
 //! page where the settings are clicked instead (see `setup_page.rs`).
@@ -27,13 +25,13 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
+use crate::gate::Gate;
 use crate::hook::{self, Hook};
 use crate::runlog;
-use crate::workflow::{self, Gate, Written};
 use crate::Failure;
 
 const USAGE: &str =
-    "usage: krypton setup [REPO] [--page [--listen HOST:PORT] [--theme cocoa|blossom]] [--mode manual|auto] [--target 0-90] [--runs 1-10] [--gate off|worse|target] [--hook on|off] [--no-map]";
+    "usage: krypton setup [REPO] [--page [--listen HOST:PORT] [--theme cocoa|blossom]] [--mode manual|auto] [--target 0-90] [--runs 1-10] [--gate worse|target] [--hook on|off] [--no-map]";
 const SETTINGS: &str = "settings.json";
 const BASELINE: &str = "baseline.json";
 /// Used when nobody answers a question (an empty line) and no flag was given.
@@ -42,7 +40,7 @@ pub const DEFAULT_RUNS: usize = 3;
 const MAX_RUNS: usize = 10;
 /// How far above today's score the suggested target sits: far enough that every ticket lifts the code it touches.
 const LIFT: i64 = 10;
-/// The highest target: the server never scores above 90 (no measurement of structure can call code perfect), so a higher one could never
+/// The highest target: the engine never scores above 90 (no measurement of structure can call code perfect), so a higher one could never
 /// be met.
 pub const MAX_TARGET: i64 = 90;
 
@@ -98,7 +96,7 @@ pub struct Settings {
     pub max_runs: usize,
     /// The whole codebase's purity when setup ran, if it was mapped.
     pub baseline: Option<i64>,
-    /// What fails a pull request on GitHub, if the gate was set up.
+    /// The rule a change is held to: never worse, or the changed files reach the target.
     pub gate: Gate,
     /// Whether a git pre-push hook checks each push from this computer with the same rule.
     pub hook: bool,
@@ -106,7 +104,7 @@ pub struct Settings {
 
 impl Settings {
     /// What review uses before setup has been run.
-    pub const DEFAULT: Self = Self { mode: Mode::Manual, target: DEFAULT_TARGET, max_runs: DEFAULT_RUNS, baseline: None, gate: Gate::Off, hook: false };
+    pub const DEFAULT: Self = Self { mode: Mode::Manual, target: DEFAULT_TARGET, max_runs: DEFAULT_RUNS, baseline: None, gate: Gate::Worse, hook: false };
 }
 
 fn settings_path(repo: &Path) -> PathBuf {
@@ -202,10 +200,10 @@ fn starter_themes(repo: &Path) -> Result<Option<PathBuf>, Failure> {
     Ok(Some(path))
 }
 
-/// A starting `.kryptonignore`, written only when the repository has none: test files, matched the way the scoring server recognises them,
+/// A starting `.kryptonignore`, written only when the repository has none: test files, matched the way the engine recognises them,
 /// plus the `test/`, `spec/` and `__mocks__/` folders JavaScript projects use.
 const STARTER_IGNORE: &str = "# Files Krypton does not score, in .gitignore's syntax. Whatever .gitignore skips is skipped too.
-# Written by `krypton setup`. Edit it freely, and commit it so the pull request gate skips the same files.
+# Written by `krypton setup`. Edit it freely, and commit it so everyone who scans this repository skips the same files.
 
 # Tests check the code; they are not the code people change, so they do not count toward purity.
 # Delete a line, or add one starting with ! (for example !tests/helpers.py), to score those files again.
@@ -262,7 +260,7 @@ impl Prompt<'_> {
     }
 }
 
-/// A score from 0 to 100, with or without a percent sign: what an existing workflow's `--target` may say.
+/// A score from 0 to 100, with or without a percent sign.
 pub fn parse_score(text: &str) -> Option<i64> {
     text.trim().trim_end_matches('%').parse().ok().filter(|score| (0..=100).contains(score))
 }
@@ -317,19 +315,18 @@ Choose 1 or 2 [1]: ";
 fn gate_question(target: i64) -> String {
     format!(
         "
-Set up the pull request gate on GitHub? This writes .github/workflows/krypton.yml; commit it to turn the gate on.
+Which rule should each change meet?
 
-  1) Not now
-  2) Never worse  A pull request fails only if it lowers the purity score, so old code never blocks anyone.
-  3) Target       A pull request fails if the files it changes score below your target ({target}).
+  1) Never worse  A change fails only if it lowers the purity score, so old code never blocks anyone.
+  2) Target       A change fails if the files it touches score below your target ({target}).
 
-Choose 1, 2 or 3 [2]: "
+Choose 1 or 2 [1]: "
     )
 }
 
 const HOOK_QUESTION: &str = "
-Check each git push on this computer first? Krypton installs a git pre-push hook that scores the commits being pushed with the
-same rule and stops a push that breaks it (git push --no-verify skips it once). It checks pushes made without a pull request too.
+Check each git push on this computer first? Krypton installs a git pre-push hook that scores the commits being pushed with that
+rule and stops a push that breaks it (git push --no-verify skips it once).
 
   1) Yes
   2) No
@@ -362,7 +359,7 @@ fn ask_all(prompt: &mut Prompt, given: &Options, baseline: Option<i64>, suggest:
     };
     let gate = match given.gate {
         Some(gate) => gate,
-        None => prompt.ask(&gate_question(target), Gate::Worse, Gate::parse)?,
+        None => prompt.ask(&gate_question(target), Gate::Worse, Gate::parse_answer)?,
     };
     let hook = match given.hook {
         Some(hook) => hook,
@@ -371,10 +368,10 @@ fn ask_all(prompt: &mut Prompt, given: &Options, baseline: Option<i64>, suggest:
     Ok(Settings { mode, target, max_runs, baseline, gate, hook })
 }
 
-fn next_steps(settings: &Settings, ignore: Option<&Path>, themes: Option<&Path>, gate: &Written, hook: &Hook) -> String {
+fn next_steps(settings: &Settings, ignore: Option<&Path>, themes: Option<&Path>, hook: &Hook) -> String {
     let handled = if settings.mode == Mode::Auto { "automatically (best run kept)" } else { "by you, on a local review page" };
     let mut lines = vec![format!(
-        "Saved: target {} purity per ticket, {} tries before a function is stuck, stuck functions handled {handled}, pull request gate: {}, check before each push: {}.",
+        "Saved: target {} purity per ticket, {} tries before a function is stuck, stuck functions handled {handled}, rule: {}, check before each push: {}.",
         settings.target,
         settings.max_runs,
         gate_words(settings),
@@ -386,24 +383,10 @@ fn next_steps(settings: &Settings, ignore: Option<&Path>, themes: Option<&Path>,
     if let Some(path) = themes {
         lines.push(format!("Wrote {} for you to style the review page.", path.display()));
     }
-    match gate {
-        Written::Wrote(path) => {
-            lines.push(format!("Wrote {} (the pull request gate: {}). Commit it to turn the gate on.", path.display(), gate_words(settings)));
-            lines.push(app_line());
-        }
-        Written::Updated(path) => {
-            lines.push(format!("Updated {} to the new gate ({}). Commit it so pull requests use the new rule.", path.display(), gate_words(settings)));
-            lines.push(app_line());
-        }
-        Written::Unchanged(path) => lines.push(format!("{} already has this gate.", path.display())),
-        Written::Kept(path) => lines.push(format!("{} has your own edits (setup's line is gone), so it was left as it is.", path.display())),
-        Written::StillOn(path) => lines.push(format!("{} from an earlier setup still gates pull requests; delete it to turn the gate off.", path.display())),
-        Written::Off => {}
-    }
     lines.extend(hook_line(hook));
     lines.push("Next: krypton scan . --log --ticket \"what you are fixing\"   (before and after each change)".to_string());
     lines.push(
-        "Change any of this with krypton setup again, krypton setup --page, or: krypton setup --mode manual|auto --target N --runs N --gate off|worse|target --hook on|off"
+        "Change any of this with krypton setup again, krypton setup --page, or: krypton setup --mode manual|auto --target N --runs N --gate worse|target --hook on|off"
             .to_string(),
     );
     lines.push("Setup finished.".to_string());
@@ -424,19 +407,10 @@ fn hook_line(hook: &Hook) -> Option<String> {
     }
 }
 
-/// The one-time step that makes the gate's comment come from Krypton: installing its GitHub App on the repository.
-fn app_line() -> String {
-    format!(
-        "So the pull request comment comes from Krypton (not github-actions), install the Krypton app on this repository once: {}",
-        crate::workflow::APP_INSTALL
-    )
-}
-
-/// The gate as a person would say it.
+/// The rule as a person would say it.
 fn gate_words(settings: &Settings) -> String {
     match settings.gate {
-        Gate::Off => "none".to_string(),
-        Gate::Worse => "never worse".to_string(),
+        Gate::Off | Gate::Worse => "never worse".to_string(),
         Gate::Target => format!("changed files must reach {}", settings.target),
     }
 }
@@ -469,7 +443,7 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
             "--mode" => options.mode = Some(Mode::parse(&value("--mode")?).ok_or_else(|| usage("--mode is manual or auto"))?),
             "--target" => options.target = Some(parse_target(&value("--target")?).ok_or_else(|| usage("--target is a whole number from 0 to 90"))?),
             "--runs" => options.max_runs = Some(parse_runs(&value("--runs")?).ok_or_else(|| usage("--runs is a whole number from 1 to 10"))?),
-            "--gate" => options.gate = Some(Gate::parse(&value("--gate")?).ok_or_else(|| usage("--gate is off, worse or target"))?),
+            "--gate" => options.gate = Some(Gate::parse_answer(&value("--gate")?).ok_or_else(|| usage("--gate is worse or target"))?),
             "--hook" => options.hook = Some(parse_yes_no(&value("--hook")?).ok_or_else(|| usage("--hook is on or off"))?),
             "--no-map" => options.no_map = true,
             "--page" => options.page = true,
@@ -487,15 +461,15 @@ pub fn interactive() -> bool {
     io::stdin().is_terminal()
 }
 
-/// The settings the flags give, with the suggested target and the defaults for anything left open. `gate` and `hook` are what to use when
-/// no flag names them: never worse and on when a person is choosing, off when nobody is (nothing is installed unasked).
-fn from_flags(options: &Options, baseline: Option<i64>, suggest: i64, gate: Gate, hook: bool) -> Settings {
+/// The settings the flags give, with the suggested target and the defaults for anything left open (never worse). `hook` is what to use
+/// when no flag names it: on when a person is choosing, off when nobody is (nothing is installed unasked).
+fn from_flags(options: &Options, baseline: Option<i64>, suggest: i64, hook: bool) -> Settings {
     Settings {
         mode: options.mode.unwrap_or(Mode::Manual),
         target: options.target.unwrap_or(suggest),
         max_runs: options.max_runs.unwrap_or(DEFAULT_RUNS),
         baseline,
-        gate: options.gate.unwrap_or(gate),
+        gate: options.gate.unwrap_or(Gate::Worse),
         hook: options.hook.unwrap_or(hook),
     }
 }
@@ -506,7 +480,7 @@ fn choose(options: &Options, baseline: Option<i64>, suggest: i64) -> Result<Sett
     let everything_given = options.mode.is_some() && options.target.is_some() && options.max_runs.is_some() && options.gate.is_some() && options.hook.is_some();
     let page = options.page || (!everything_given && prompt.ask(WHERE_QUESTION, false, parse_where)?);
     if page {
-        return crate::setup_page::choose(&options.listen, &from_flags(options, baseline, suggest, Gate::Worse, true), options.theme);
+        return crate::setup_page::choose(&options.listen, &from_flags(options, baseline, suggest, true), options.theme);
     }
     ask_all(&mut prompt, options, baseline, suggest)
 }
@@ -536,21 +510,17 @@ pub fn run(args: &[String]) -> Result<(), Failure> {
     }
     if asking {
         crate::loader::splash();
-        if !options.no_map {
-            crate::login_command::ensure(&crate::http::Server::from_flag(None)?)?;
-        }
         eprintln!("Mapping your codebase ...");
     }
     // before the map, so the baseline already leaves the tests out
     let ignore = starter_ignore(&options.repo)?;
     let baseline = if options.no_map { None } else { Some(map_codebase(&options.repo)?) };
     let suggest = suggested_target(baseline, kept_target(&options.repo));
-    let settings = if asking || options.page { choose(&options, baseline, suggest)? } else { from_flags(&options, baseline, suggest, Gate::Off, false) };
+    let settings = if asking || options.page { choose(&options, baseline, suggest)? } else { from_flags(&options, baseline, suggest, false) };
     save(&options.repo, &settings)?;
     let themes = if settings.mode == Mode::Manual { starter_themes(&options.repo)? } else { None };
-    let gate = workflow::write(&options.repo, settings.gate, settings.target)?;
     let hook = hook::write(&options.repo, settings.hook)?;
-    println!("{}", next_steps(&settings, ignore.as_deref(), themes.as_deref(), &gate, &hook));
+    println!("{}", next_steps(&settings, ignore.as_deref(), themes.as_deref(), &hook));
     Ok(())
 }
 
@@ -589,7 +559,7 @@ mod tests {
         assert_eq!(suggested_target(Some(78), Some(70)), 90, "a better codebase raises it");
     }
 
-    // No suggestion is above 90, the highest score, not even an old saved target; a workflow's old 95 still reads.
+    // No suggestion is above 90, the highest score, not even an old saved target; an old 95 still reads.
     #[test]
     fn test_target_ceiling() {
         assert_eq!(suggested_target(Some(84), None), 90, "capped at 90, the highest score");
@@ -602,7 +572,7 @@ mod tests {
     #[test]
     fn test_asks_again() {
         assert_eq!(
-            answers("150\n75%\n0\n5\nmaybe\n2\nsure\n3\nperhaps\nno\n").map(|s| (s.target, s.max_runs, s.mode, s.gate, s.hook)),
+            answers("150\n75%\n0\n5\nmaybe\n2\nsure\n2\nperhaps\nno\n").map(|s| (s.target, s.max_runs, s.mode, s.gate, s.hook)),
             Some((75, 5, Mode::Auto, Gate::Target, false)),
             "the fitting answers count"
         );

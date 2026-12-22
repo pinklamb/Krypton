@@ -1,0 +1,858 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How scoring works | Krypton</title>
+<meta name="description" content="Exactly how Krypton scores code: what is counted, how branches are penalized, every limit and weight, and how it grew out of radon.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M8 1 13 8 8 15 3 8Z%27 fill=%27none%27 stroke=%27%236b4f8a%27 stroke-width=%271.4%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@200..600&family=IBM+Plex+Mono:wght@400&family=Instrument+Serif:ital@0;1&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/noir.css?v=1">
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top"><div class="bar"><a class="mark" href="./" aria-label="Krypton, home"><pre class="xtal" aria-hidden="true">   /\   
+  /  \  
+ /    \ 
+ \    / 
+  \  /  
+   \/   </pre><b>Kr</b><span>ypton</span></a><nav class="main" aria-label="Main"><a href="docs">Docs</a><a class="wide" href="./#story">Demo</a><a class="wide" href="docs#start">Get started</a><details class="more"><summary>Reference</summary><div class="menu"><a href="review">Review and setup</a><a href="prompt-caching">Prompt caching</a><a href="order">File ordering</a><a href="integrations">Integrations</a><a href="case-study">Case study</a><a href="command-reference">Commands</a><a href="scoring">Scoring</a><a href="architecture">Architecture</a><a href="privacy">Privacy</a><a href="faq">FAQ</a></div></details><a class="gh" href="https://github.com/pinklamb/Krypton"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a></nav></div></header>
+<div class="wrap"><nav class="pages" aria-label="Documentation"><details open><summary>All pages</summary><h2>Start</h2><ul><li><a href="docs">Overview</a></li></ul><h2>Guides</h2><ul><li><a href="review">Review and setup</a></li><li><a href="prompt-caching">Prompt caching</a></li><li><a href="order">File ordering</a></li><li><a href="integrations">Integrations</a></li><li><a href="case-study">Case study</a></li></ul><h2>Reference</h2><ul><li><a href="command-reference">Commands</a></li><li><a href="scoring" aria-current="page">Scoring</a></li><li><a href="architecture">Architecture</a></li><li><a href="privacy">Privacy</a></li><li><a href="faq">FAQ</a></li></ul></details></nav><main id="content">
+<div class="eyebrow">Reference</div>
+<h1>How Krypton scores code</h1>
+<p class="lede">Krypton gives your code one number, the <strong>purity score</strong>, from 0% to 90%. Higher means less tangled. This page explains exactly how
+that number is worked out: what is counted, how branches are penalized, every limit and weight, and how it all grew out of
+<a href="https://radon.readthedocs.io/">radon</a>. Everything here runs on your machine, in the <code>krypton</code> command (the engine is in
+<a href="https://github.com/pinklamb/Krypton/blob/main/client/engine/src/score/"><code>client/engine/</code></a>). Nothing is sent anywhere.</p>
+<h2 id="1-where-it-comes-from-radon">1. Where it comes from: radon</h2>
+<p>Krypton started as an attempt to answer one question for code written by AI agents: <em>which functions will be expensive to read and
+easy to break?</em> The obvious starting point was <strong>radon</strong>, the standard Python tool for
+<a href="https://en.wikipedia.org/wiki/Cyclomatic_complexity">cyclomatic complexity</a>. Radon counts the decisions in a function (each <code>if</code>,
+loop, <code>except</code>, boolean operator and so on), adds 1, and grades the result from A to F:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+  <th>radon grade</th>
+  <th>A</th>
+  <th>B</th>
+  <th>C</th>
+  <th>D</th>
+  <th>E</th>
+  <th>F</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>complexity</td>
+  <td>1–5</td>
+  <td>6–10</td>
+  <td>11–20</td>
+  <td>21–30</td>
+  <td>31–40</td>
+  <td>41+</td>
+</tr>
+</tbody>
+</table></div>
+<p>Krypton keeps radon's count exactly. For every Python file it counts decisions the way radon 6.0.1 does, and for JavaScript and
+TypeScript the way ESLint's <code>complexity</code> rule does. This was checked on 14,051 Python files and 2,505 JavaScript and TypeScript files
+with no mismatches. There are three deliberate differences, listed in <a href="#decisions-branches">section 2</a>. The only other change is
+dropping radon's +1 base: a function with no decisions counts 0, not 1.</p>
+<p>Using radon on real codebases, and on code agents wrote, showed three gaps that Krypton fills:</p>
+<ol>
+<li><p><strong>Radon cannot see depth.</strong> Three <code>if</code>s one after another and three <code>if</code>s nested inside each other both score 4. The nested
+version is much harder to follow, so Krypton adds a second count, the <strong>nesting score</strong>, where each decision costs more the deeper
+it sits. This is the same idea as cognitive complexity.</p>
+<pre><code class="language-python">def pay(order):
+    if order.paid:                 # decision 1, depth 0, costs 1
+        for item in order.items:   # decision 2, depth 1, costs 2
+            if item.taxable:       # decision 3, depth 2, costs 3
+                add_tax(item)
+</code></pre>
+<p>radon: complexity 4, the same as if the three sat side by side. Krypton: 3 decisions and a nesting score of 1 + 2 + 3 = 6. Side by
+side they would score 1 + 1 + 1 = 3.</p>
+</li>
+<li><p><strong>Radon ignores size.</strong> Ten decisions in a 12-line function and ten spread through 200 lines get the same grade. Krypton
+multiplies by the function's length, measured in <strong>effective lines</strong> that count statements and characters, so packing code onto
+fewer lines does not help. It also squares the decision count, so a few extra branches cost much more than a few extra lines.</p>
+</li>
+<li><p><strong>Radon grades functions; a team needs one number for a change.</strong> Krypton turns the per-function ratings into one score for a
+whole scan, or for just the lines a branch changed, so &quot;did this change make things worse?&quot; has a yes-or-no answer.</p>
+</li>
+</ol>
+<p>On top of that sit the rules that stop the score being gamed: returning a different value from every branch, splitting a function into
+dozens of one-line wrappers, or cutting a file into tiny files that import each other (<a href="#ways-to-lower-the-score-without-simplifying-and-what-stops-them">section 7</a>).</p>
+<p>Here is how Krypton's limit compares with radon's grades. It shows the fewest decisions that put a Python function with one output over
+the limit at the standard level, and what radon would grade that function:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+  <th>effective lines</th>
+  <th>decisions to go over</th>
+  <th>radon complexity</th>
+  <th>radon grade</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>5</td>
+  <td>18</td>
+  <td>19</td>
+  <td>C</td>
+</tr>
+<tr>
+  <td>10</td>
+  <td>13</td>
+  <td>14</td>
+  <td>C</td>
+</tr>
+<tr>
+  <td>20</td>
+  <td>9</td>
+  <td>10</td>
+  <td>B</td>
+</tr>
+<tr>
+  <td>40</td>
+  <td>7</td>
+  <td>8</td>
+  <td>B</td>
+</tr>
+<tr>
+  <td>80</td>
+  <td>5</td>
+  <td>6</td>
+  <td>B</td>
+</tr>
+<tr>
+  <td>160</td>
+  <td>4</td>
+  <td>5</td>
+  <td>A</td>
+</tr>
+</tbody>
+</table></div>
+<p>Short functions get more room than radon's usual &quot;keep it at C or better&quot;, and long ones get much less. A long function can only stay
+under the limit if it makes very few decisions.</p>
+<h2 id="2-what-is-measured">2. What is measured</h2>
+<p>Krypton parses each file with <a href="https://tree-sitter.github.io/">tree-sitter</a> on your machine. It walks each syntax tree once, depth
+first, keeping an explicit stack in which every entry is tagged with its depth, so very deep code cannot overflow the call stack. For
+every function, and for each file's top-level code (shown as <code>&lt;module&gt;</code>), it records four numbers.</p>
+<h3 id="decisions-branches">Decisions (branches)</h3>
+<p>A flat count, +1 per decision, with no +1 base.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+  <th>Counted, +1 each</th>
+  <th>Not counted</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>if</code>, <code>elif</code>, <code>else if</code>; loops (<code>for</code>, <code>while</code>, <code>do</code>); a Python <code>else</code> on a loop or a <code>try</code></td>
+  <td>a plain <code>else</code>; <code>try</code>, <code>finally</code>, <code>with</code>; <code>default:</code></td>
+</tr>
+<tr>
+  <td>each <code>except</code> / <code>catch</code>; each <code>case</code>; ternaries</td>
+  <td>the first unguarded catch-all <code>case _:</code></td>
+</tr>
+<tr>
+  <td><code>and</code>, <code>or</code>, <code>&amp;&amp;</code>, <code>\|\|</code>, <code>??</code> and their assignment forms (<code>&amp;&amp;=</code>, <code>??=</code>, …); <code>assert</code></td>
+  <td><code>?.</code> calls; default parameters</td>
+</tr>
+<tr>
+  <td>each <code>for</code> and <code>if</code> clause of a comprehension</td>
+  <td><code>assert</code> and its booleans in test files</td>
+</tr>
+</tbody>
+</table></div>
+<p>The three deliberate differences from radon: each <code>except*</code> handler counts, <code>and</code>/<code>or</code> inside an <code>assert</code> count, and a guarded
+catch-all <code>case _ if x:</code> counts (radon treats it as free).</p>
+<h3 id="nesting-score">Nesting score</h3>
+<p>The same decisions, weighted by how deep they sit. Depth starts at 0 in every function.</p>
+<pre><code>a structure (if, loop, except, case, ternary) at depth d     costs d + 1
+a boolean operator (and, or, &amp;&amp;, ||, ??)                     costs 1
+ok &amp;&amp; run()  used as a statement                             an if in disguise: scored as a structure, its right side nested
+a nested function or lambda                                  starts again at depth 0, and the enclosing function pays
+                                                             inner score × (1 + the depth it was defined at)
+</code></pre>
+<p>The bodies of <code>if</code>/<code>else</code>, loops, <code>except</code>, <code>case</code> and both sides of a ternary are one level deeper. Conditions, <code>elif</code> chains, <code>try</code>,
+<code>with</code>, <code>finally</code> and unparenthesised ternary chains stay at the same level. A comprehension is scored as the loop it unrolls to:
+<code>[f(x) for a in b if c for x in a]</code> costs 1 + 2 + 3 = 6. The score is capped at 1,000,000 so absurd inputs cannot overflow.</p>
+<p>The closure rule means you cannot hide a deep nest by wrapping it in a nested function. The nest is still charged to the function
+that contains it, and charged more the deeper the closure is defined.</p>
+<h3 id="effective-lines">Effective lines</h3>
+<pre><code>weight(line) = max( 1, statements that start on the line, ceil(code characters / 40) )
+blank and comment lines weigh 0
+</code></pre>
+<p>A line holding three statements weighs 3. A 120-character line weighs 3. A function owns the characters of its span except those of
+the named functions nested inside it, and a line shared between two functions is split by each one's share of the characters.</p>
+<p>Only <strong>changed</strong> lines count. A full scan treats every line as changed. With <code>--base REF</code>, only the lines changed since <code>REF</code> count, so a
+ten-line edit inside a 200-line function is rated on its ten lines, not on the whole function.</p>
+<h3 id="outputs">Outputs</h3>
+<pre><code>outputs           = the distinct values the function returns or yields (in its own body, not in nested functions)
+outputs_effective = clamp( outputs, 1, decisions + 1 )
+</code></pre>
+<p>Code after an unconditional <code>return</code>, <code>throw</code> or <code>raise</code> is ignored. The cap at decisions + 1 stops a function from lowering its
+rating by returning a different value from every branch.</p>
+<h2 id="3-how-branches-are-penalized-the-rating">3. How branches are penalized: the rating</h2>
+<p>Each function gets two ratings, which are combined into one number.</p>
+<pre><code>L = effective changed lines
+
+rating_master  = decisions² × L / outputs_effective
+rating_nesting = nesting score × L / outputs_effective
+
+scale          = master limit / nesting limit                  Python 1,550 / 254 = 6.10    JS/TS 2,227.5 / 357 = 6.24
+rating         = max( rating_master, rating_nesting × scale )
+times over     = rating / master limit                          over the limit when this is above 1
+</code></pre>
+<p>The <strong>master rating</strong> penalizes the <em>number</em> of branches, and it squares them. The <strong>nesting rating</strong> penalizes their <em>depth</em>. Scaling
+the nesting rating by the ratio of the two limits puts both in the same units, so a function is over the limit when <strong>either</strong> rating
+is over its own limit. A function with many shallow branches trips the first. A function with a few branches nested very deep trips
+the second.</p>
+<p>How the rating responds to a change in the function:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+  <th>Change</th>
+  <th>Master rating</th>
+  <th>Nesting rating</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>twice the changed lines</td>
+  <td>× 2</td>
+  <td>× 2</td>
+</tr>
+<tr>
+  <td>twice the decisions, same shape</td>
+  <td>× 4</td>
+  <td>about × 2</td>
+</tr>
+<tr>
+  <td>one decision moved one level deeper</td>
+  <td>unchanged</td>
+  <td>+ L / outputs</td>
+</tr>
+<tr>
+  <td>twice the distinct outputs (up to decisions + 1)</td>
+  <td>÷ 2</td>
+  <td>÷ 2</td>
+</tr>
+<tr>
+  <td>split into two halves, each with half the lines and decisions</td>
+  <td>each ÷ 8</td>
+  <td>each about ÷ 4</td>
+</tr>
+</tbody>
+</table></div>
+<p>The squared term is the heart of it. Because decisions are squared and lines are multiplied, splitting a heavy function into two halves
+cuts each half's master rating by a factor of 8. That is exactly the refactor Krypton wants to reward.</p>
+<p><strong>Where the limit sits.</strong> These are the fewest decisions, and the smallest nesting score, that put a function with one output over the
+limit at the standard level:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+  <th>Effective lines</th>
+  <th>Python: decisions</th>
+  <th>Python: nesting score</th>
+  <th>JS/TS: decisions</th>
+  <th>JS/TS: nesting score</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>5</td>
+  <td>18</td>
+  <td>51</td>
+  <td>22</td>
+  <td>72</td>
+</tr>
+<tr>
+  <td>10</td>
+  <td>13</td>
+  <td>26</td>
+  <td>15</td>
+  <td>36</td>
+</tr>
+<tr>
+  <td>20</td>
+  <td>9</td>
+  <td>13</td>
+  <td>11</td>
+  <td>18</td>
+</tr>
+<tr>
+  <td>40</td>
+  <td>7</td>
+  <td>7</td>
+  <td>8</td>
+  <td>9</td>
+</tr>
+<tr>
+  <td>80</td>
+  <td>5</td>
+  <td>4</td>
+  <td>6</td>
+  <td>5</td>
+</tr>
+<tr>
+  <td>160</td>
+  <td>4</td>
+  <td>2</td>
+  <td>4</td>
+  <td>3</td>
+</tr>
+</tbody>
+</table></div>
+<p>The decisions needed fall with the square root of the length. Short functions with a huge number of branches are caught by a separate
+floor of 30 decisions (<a href="#5-flags">section 5</a>).</p>
+<h2 id="4-the-limits">4. The limits</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+  <th>Language family</th>
+  <th>Master limit</th>
+  <th>Nesting limit</th>
+  <th>Coupling limit</th>
+  <th>Files</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Python</td>
+  <td>1,550</td>
+  <td>254</td>
+  <td>28</td>
+  <td><code>.py</code></td>
+</tr>
+<tr>
+  <td>JavaScript and TypeScript</td>
+  <td>2,227.5</td>
+  <td>357</td>
+  <td>22</td>
+  <td><code>.js .jsx .mjs .cjs .ts .mts .cts .tsx</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>How they were fitted.</strong> We took the 95th percentile of each rating over the product functions of 28 established open-source projects:
+16 in Python (70,757 functions) and 12 in JavaScript and TypeScript (28,114). That gave Python 3,100 / 508 and JS/TS 4,455 / 714. Those
+values proved too lenient for a guardrail, so the default is half of them. With these limits, about 8% of functions in real projects
+are over.</p>
+<p><strong>Coupling limits</strong> are the 95th percentile of coupling weight over files of at least 40 effective lines in the same projects. They are
+not halved.</p>
+<p><strong>Strictness levels</strong> (<code>krypton scan --level</code>) multiply the master and nesting limits only:</p>
+<pre><code>relaxed × 3      standard × 1      strict × 0.5
+</code></pre>
+<p>The floors in section 5, the coupling limits and the purity weights do not change with the level.</p>
+<p><strong>Earlier limits</strong>, for anyone comparing old scores:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+  <th>Date (2026)</th>
+  <th>Python master / nesting</th>
+  <th>JS/TS master / nesting</th>
+  <th>Functions over</th>
+  <th>Why it changed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>until 25 Nov</td>
+  <td>648 / 162</td>
+  <td>648 / 162</td>
+  <td>about 11%</td>
+  <td>fitted on two synthetic examples; most real projects failed</td>
+</tr>
+<tr>
+  <td>25 Nov</td>
+  <td>3,100 / 508</td>
+  <td>4,455 / 714</td>
+  <td>about 5%</td>
+  <td>too lenient as a guardrail</td>
+</tr>
+<tr>
+  <td>26 Nov to now</td>
+  <td>1,550 / 254</td>
+  <td>2,227.5 / 357</td>
+  <td>about 8%</td>
+  <td></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="5-flags">5. Flags</h2>
+<p>A file is <strong>flagged</strong> for at most one reason: the first rule in this order that applies.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+  <th>Order</th>
+  <th>Flag</th>
+  <th>When</th>
+  <th>Lines that count</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>1</td>
+  <td>unparseable</td>
+  <td>more than 5% of the file's text is syntax errors</td>
+  <td>the whole file, at the full overshoot of 30</td>
+</tr>
+<tr>
+  <td>2</td>
+  <td>concentration</td>
+  <td>more than 800 effective lines <strong>and</strong> more than 3 async boundaries</td>
+  <td>the whole file</td>
+</tr>
+<tr>
+  <td>3</td>
+  <td>semantic path</td>
+  <td>a function's rating is over the limit</td>
+  <td>the heavy functions only</td>
+</tr>
+<tr>
+  <td>4</td>
+  <td>function overload</td>
+  <td>a function has 30 or more decisions, or a nesting score of 100 or more, whatever its length</td>
+  <td>the heavy functions only</td>
+</tr>
+<tr>
+  <td>5</td>
+  <td>file overload</td>
+  <td>the file's total nesting score is 600 or more</td>
+  <td>the whole file</td>
+</tr>
+<tr>
+  <td>6</td>
+  <td>coupling hotspot</td>
+  <td>coupling weight over the limit (28 / 22) and at least 40 effective lines, when nothing else flagged the file</td>
+  <td>the whole file</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Heavy functions</strong> are the ones over the limit or past a floor (30 decisions, nesting score 100). If concentration or file overload
+also applies, the whole file counts even when the reason shown is semantic path. A file can hold one heavy function and be too heavy
+as a whole.</p>
+<p>File overload is what catches splitting one heavy function into several medium ones in the same file. The total nesting is still there.</p>
+<p><strong>Coupling weight</strong> is the number of distinct scanned files a file imports, plus the number that import it. For JavaScript and
+TypeScript it also counts links through a shared global object: if two or more files assign members on the same name at top level
+(<code>Racer.world = ...</code>), a file that reads <code>Racer.world</code> links to the file that assigns it. A member assigned by more than two files is a
+convention, such as <code>module.exports</code>, and links nothing.</p>
+<p><strong>Left out of the score entirely:</strong></p>
+<ul>
+<li><strong>Waived functions.</strong> A <code># krypton: ignore -- reason</code> comment (<code>// krypton: ignore -- reason</code> in JavaScript and TypeScript) on a
+function's first line, or alone on the line above it, takes the function out of the score. The push check lists every new waiver
+with its reason, so waivers stay visible.</li>
+<li><strong>Files too large to check</strong>: over 1,000,000 bytes, a line over 5,000 characters, or a node with over 50,000 children. Minified
+bundles usually land here. They are listed as errors and the score is computed without them.</li>
+<li><strong>Skipped files</strong>: other file types, bundled libraries and generated code (recognised by path and content), and anything your
+<code>.gitignore</code> or <code>.kryptonignore</code> leaves out.</li>
+</ul>
+<h2 id="6-the-purity-score">6. The purity score</h2>
+<pre><code>T = effective changed lines, summed over every scored file
+F = flagged lines:   a whole-file flag counts all of the file's changed lines; otherwise only its heavy functions' changed lines
+O = overshoot:       the sum over heavy functions of  L × over(rating)
+                     (a whole-file flag uses the file's lines and its worst rating; an unparseable file costs L × 30)
+W = wrapper tax:     the sum over files of  L_file × tax(file)
+
+raw    = 100 − 70 × F/T − O/T − W/T − 25 × fragmented
+purity = min( 90, round( clamp(raw, 0, 100) ) )
+
+nothing to score → 90          below 40 → the scan's conclusion is &quot;failure&quot; (exit 1)
+</code></pre>
+<p>Every penalty is a share of changed lines. Unchanged files and lines are not in <code>T</code> at all, so a branch cannot water down a heavy change
+by touching files it does not really edit. One heavy function in a big file costs its own lines, not the whole file's.</p>
+<h3 id="overshoot">Overshoot</h3>
+<p>How far over the limit a heavy function is, added on top of the flag:</p>
+<pre><code>over(rating) = 0                                            if rating ≤ limit
+             = min( 30, 10 × log10(rating / limit) )        otherwise
+</code></pre>
+<p>That is 10 points per line for every factor of 10 over the limit, capped at 30 points (reached at 1,000× the limit).</p>
+<h3 id="structural-overhead-tax">Structural overhead tax</h3>
+<p>This rule stops people from dodging the rating by cutting everything into tiny functions:</p>
+<pre><code>trivial wrapper = a named function with at most 1 decision and at most 4 effective lines
+density         = trivial wrappers / named functions in the file       (files with fewer than 6 named functions are never taxed)
+tax(file)       = 0                                          if density ≤ 0.6
+                = min( 15, 15 × (density − 0.6) / 0.4 )      otherwise, in points per changed line
+</code></pre>
+<p>Up to 60% wrappers is free. Above that, the tax rises in a straight line to 15 points per line for a file made only of wrappers. The tax
+lowers the score but never flags a file.</p>
+<h3 id="fragmentation">Fragmentation</h3>
+<p>The same trick at file level: tiny files that all import each other.</p>
+<pre><code>take the largest group of files connected by imports (direction ignored)
+dense     : 3 or more files, and more than 4 imports per file
+shattered : 4 or more files, more than 2 imports per file, and under 60 effective lines per file on average
+either    → 25 points off the whole score
+</code></pre>
+<h2 id="7-how-the-score-behaves">7. How the score behaves</h2>
+<h3 id="what-each-term-can-cost">What each term can cost</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+  <th>Term</th>
+  <th>The most it can take</th>
+  <th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>flagged share</td>
+  <td>70</td>
+  <td>every changed line is in flagged code</td>
+</tr>
+<tr>
+  <td>overshoot</td>
+  <td>30</td>
+  <td>every changed line is flagged code at 1,000× the limit or more</td>
+</tr>
+<tr>
+  <td>wrapper tax</td>
+  <td>15</td>
+  <td>every file is made only of trivial wrappers</td>
+</tr>
+<tr>
+  <td>fragmentation</td>
+  <td>25</td>
+  <td>the largest import group is dense or shattered</td>
+</tr>
+<tr>
+  <td>ceiling</td>
+  <td>the top 10</td>
+  <td>anything that would score 90 to 100 scores 90</td>
+</tr>
+</tbody>
+</table></div>
+<p>Code that is entirely flagged at the overshoot cap scores 0. The ceiling of 90 is deliberate: no measurement of structure is certain
+enough to call code perfect.</p>
+<h3 id="what-one-heavy-line-costs">What one heavy line costs</h3>
+<pre><code>one heavy line costs  (70 + over(rating)) / T  points
+</code></pre>
+<p>In a 200-line change, a 21-line function just over the limit costs 70 × 21 / 200 = 7.35 points. At 10× over it costs
+(70 + 10) × 21 / 200 = 8.4. The flag itself is most of the cost. Overshoot is a gentler second term that ranks functions that are all
+over.</p>
+<h3 id="the-step-at-the-limit">The step at the limit</h3>
+<p>The flag is a step, not a slope. A function exactly at the limit costs nothing; one just over it costs 70 × L / T at once. This has two
+effects. First, the score moves in steps as functions cross the limit, so the review also prints how many functions are over and the
+worst multiple. Second, the same function costs more in a small change than in a full scan. A 21-line heavy function is 7.35 points of
+a 200-line change, and 0.15 of a 10,000-line codebase.</p>
+<h3 id="the-ceiling-hides-small-problems">The ceiling hides small problems</h3>
+<p>Any raw score of 90 or more reports 90. In a 1,000-line change, up to 150 heavy lines just over the limit (70 × 150 / 1,000 = 10.5, and
+89.5 rounds to 90) still report 90. That is also why a target can be at most 90.</p>
+<h3 id="what-the-rating-cannot-see">What the rating cannot see</h3>
+<ul>
+<li><strong>Long straight-line code.</strong> With no decisions, both ratings are 0. A 300-line function of assignments is never heavy on its own. Only
+concentration, file overload or the wrapper tax can reach it.</li>
+<li><strong>Shared state and data flow.</strong> Ratings read structure only. Two functions coupled through a global or a mutable argument rate as if
+they were independent. The coupling rule sees links between files, not inside them.</li>
+<li><strong>What names mean.</strong> A well-named and a badly-named function with the same shape score the same.</li>
+<li><strong>Python namespaces.</strong> Links through a shared global object are tracked for JavaScript and TypeScript only.</li>
+</ul>
+<h3 id="ways-to-lower-the-score-without-simplifying-and-what-stops-them">Ways to lower the score without simplifying, and what stops them</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+  <th>The trick</th>
+  <th>What answers it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>return a different value from every branch</td>
+  <td>outputs are capped at decisions + 1; the floors (30 decisions, nesting score 100) ignore outputs</td>
+</tr>
+<tr>
+  <td>pack code onto fewer lines</td>
+  <td>effective lines count statements and characters, not physical lines</td>
+</tr>
+<tr>
+  <td>split one heavy function into helpers in the same file</td>
+  <td>file overload: a total nesting score of 600 or more</td>
+</tr>
+<tr>
+  <td>split it into many one-line wrappers</td>
+  <td>the structural overhead tax</td>
+</tr>
+<tr>
+  <td>cut a file into tiny files that import each other</td>
+  <td>fragmentation</td>
+</tr>
+<tr>
+  <td>touch extra files in the same change</td>
+  <td>only changed lines count, so this does nothing</td>
+</tr>
+<tr>
+  <td>hide a deep nest inside closures</td>
+  <td>nested functions are charged to their parent, more the deeper they are defined</td>
+</tr>
+<tr>
+  <td>waive the function</td>
+  <td>allowed, but every new waiver is listed</td>
+</tr>
+</tbody>
+</table></div>
+<p>These rules set floors; they don't prove code is simple. Code can stay under every one and still be hard to follow. The weakest point
+is adding genuinely new clean code alongside a heavy change. The share rule dilutes the heavy part by design, but the review still
+counts and names every function that got worse.</p>
+<h2 id="8-a-worked-example">8. A worked example</h2>
+<p>One Python file of 36 lines, scored with a full scan:</p>
+<pre><code class="language-python">def price(order, user, rules):                                   # depth  cost
+    total = 0
+    for item in order.items:                                     #   0     1
+        if item.qty &gt; 0:                                         #   1     2
+            if item.sku in rules:                                #   2     3
+                rule = rules[item.sku]
+                if rule.kind == &quot;bulk&quot; and item.qty &gt;= rule.min_qty: #   3     4 + 1 (and)
+                    total += item.qty * rule.price
+                elif rule.kind == &quot;member&quot; and user.is_member:   #   3     4 + 1 (and)
+                    total += item.qty * rule.price
+                else:
+                    total += item.qty * item.price
+            else:
+                total += item.qty * item.price
+    if user.coupon:                                              #   0     1
+        if user.coupon.valid and total &gt; user.coupon.minimum:    #   1     2 + 1 (and)
+            total -= user.coupon.amount
+    return total
+
+def label(order):   return f&quot;Order {order.id}&quot;   # plus count() and is_empty() like it: 0 decisions, 2 lines each
+def ship(order, carrier): ...                    # 1 decision, 5 lines, 2 outputs
+</code></pre>
+<div class="scroll"><table>
+<thead>
+<tr>
+  <th>Step</th>
+  <th>Value</th>
+  <th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>decisions in <code>price</code></td>
+  <td>10</td>
+  <td>the <code>for</code>, 6 <code>if</code>s and <code>elif</code>s, 3 <code>and</code>s</td>
+</tr>
+<tr>
+  <td>nesting score of <code>price</code></td>
+  <td>20</td>
+  <td>1 + 2 + 3 + (4+1) + (4+1) + 1 + (2+1)</td>
+</tr>
+<tr>
+  <td>effective lines of <code>price</code></td>
+  <td>21</td>
+  <td>18 lines; three are 46 to 53 characters, so ceil(/40) = 2 each</td>
+</tr>
+<tr>
+  <td>outputs of <code>price</code></td>
+  <td>1</td>
+  <td>it only returns <code>total</code></td>
+</tr>
+<tr>
+  <td>master rating</td>
+  <td>2,100</td>
+  <td>10² × 21 / 1</td>
+</tr>
+<tr>
+  <td>nesting rating</td>
+  <td>420</td>
+  <td>20 × 21 / 1</td>
+</tr>
+<tr>
+  <td>combined rating</td>
+  <td>2,563</td>
+  <td>max(2,100, 420 × 1,550 / 254)</td>
+</tr>
+<tr>
+  <td>times over (Python limit 1,550)</td>
+  <td>1.65</td>
+  <td>the nesting rating is the one over: 420 &gt; 254</td>
+</tr>
+<tr>
+  <td>over()</td>
+  <td>2.18</td>
+  <td>10 × log10(1.65)</td>
+</tr>
+<tr>
+  <td>flag</td>
+  <td>semantic path</td>
+  <td>2,563 &gt; 1,550, and no floor or whole-file rule applies</td>
+</tr>
+<tr>
+  <td>T</td>
+  <td>32</td>
+  <td>full scan: every line of the file</td>
+</tr>
+<tr>
+  <td>F</td>
+  <td>21</td>
+  <td><code>price</code> only</td>
+</tr>
+<tr>
+  <td>O</td>
+  <td>45.9</td>
+  <td>21 × 2.18</td>
+</tr>
+<tr>
+  <td>W</td>
+  <td>0</td>
+  <td>5 named functions, fewer than the 6 needed for the tax</td>
+</tr>
+<tr>
+  <td><strong>purity</strong></td>
+  <td><strong>53%</strong></td>
+  <td>100 − 70 × 21/32 − 45.9/32 = 52.6, rounded</td>
+</tr>
+</tbody>
+</table></div>
+<p>The depth is what decided it. On decisions alone (master rating 2,100) <code>price</code> would be 1.35× over, but the depth of the pricing branch
+makes it 1.65×. Move the rule lookup into a helper, <code>unit_price</code>, and the file scores <strong>90%</strong>: <code>unit_price</code> rates 168 (5 decisions,
+11 lines, 2 outputs), <code>price</code> rates 293, and both are far under 1,550.</p>
+<h2 id="9-from-score-to-rule-the-push-check">9. From score to rule: the push check</h2>
+<p><code>krypton setup</code> asks for a <strong>target</strong> and a <strong>rule</strong>, and can install a git pre-push hook that applies the rule on your machine before
+every push:</p>
+<pre><code>never worse : the push fails if the purity of the whole codebase goes down
+target      : changed = purity of only the files and lines the push changes   (krypton scan --base &lt;what the remote has&gt;)
+              the push fails if changed &lt; target                               (target: 0 to 90)
+              no source file changed → nothing to hold to the target, the push goes ahead
+</code></pre>
+<p>With the target rule, only new and changed code is judged, so old code never blocks anyone, and each change lifts the code it touches.
+Setup suggests a target one step above the codebase's score today (rounded up to a multiple of 5, at most 90). It never suggests less
+than a target you saved before, so the bar only rises.</p>
+<p><code>git push --no-verify</code> skips the check once. A push Krypton cannot score goes ahead with a warning, so the check never traps you.</p>
+<h2 id="10-every-constant">10. Every constant</h2>
+<p>All the numbers the engine uses, in one place (<code>client/engine/src/score/settings.rs</code> and <code>rules.rs</code>):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+  <th>Setting</th>
+  <th>Value</th>
+  <th>Used in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>master limit (Python / JS-TS)</td>
+  <td>1,550 / 2,227.5</td>
+  <td>ratings, semantic path, overshoot</td>
+</tr>
+<tr>
+  <td>nesting limit (Python / JS-TS)</td>
+  <td>254 / 357</td>
+  <td>combined rating</td>
+</tr>
+<tr>
+  <td>level factor (relaxed / standard / strict)</td>
+  <td>3 / 1 / 0.5</td>
+  <td>both limits</td>
+</tr>
+<tr>
+  <td>coupling limit (Python / JS-TS)</td>
+  <td>28 / 22</td>
+  <td>coupling hotspot</td>
+</tr>
+<tr>
+  <td>coupling minimum lines</td>
+  <td>40</td>
+  <td>coupling hotspot</td>
+</tr>
+<tr>
+  <td>namespace minimum files / maximum providers</td>
+  <td>2 / 2</td>
+  <td>shared-namespace links</td>
+</tr>
+<tr>
+  <td>concentration lines / async boundaries</td>
+  <td>800 / 3</td>
+  <td>concentration</td>
+</tr>
+<tr>
+  <td>decisions floor / nesting floor</td>
+  <td>30 / 100</td>
+  <td>function overload</td>
+</tr>
+<tr>
+  <td>file nesting budget</td>
+  <td>600</td>
+  <td>file overload</td>
+</tr>
+<tr>
+  <td>error coverage</td>
+  <td>5%</td>
+  <td>unparseable</td>
+</tr>
+<tr>
+  <td>flag weight</td>
+  <td>70</td>
+  <td>purity</td>
+</tr>
+<tr>
+  <td>overshoot cap</td>
+  <td>30</td>
+  <td>overshoot</td>
+</tr>
+<tr>
+  <td>trivial wrapper: decisions / lines</td>
+  <td>1 / 4</td>
+  <td>wrapper tax</td>
+</tr>
+<tr>
+  <td>wrapper tax: minimum functions / free density / maximum points</td>
+  <td>6 / 0.6 / 15</td>
+  <td>wrapper tax</td>
+</tr>
+<tr>
+  <td>fragmentation, dense: files / imports per file</td>
+  <td>3 / 4</td>
+  <td>fragmentation</td>
+</tr>
+<tr>
+  <td>fragmentation, shattered: files / imports per file / lines per file</td>
+  <td>4 / 2 / 60</td>
+  <td>fragmentation</td>
+</tr>
+<tr>
+  <td>fragmentation penalty</td>
+  <td>25</td>
+  <td>purity</td>
+</tr>
+<tr>
+  <td>purity ceiling</td>
+  <td>90</td>
+  <td>purity, highest target</td>
+</tr>
+<tr>
+  <td>failure below</td>
+  <td>40</td>
+  <td>the scan's conclusion</td>
+</tr>
+<tr>
+  <td>characters per effective line</td>
+  <td>40</td>
+  <td>effective lines</td>
+</tr>
+<tr>
+  <td>nesting score cap</td>
+  <td>1,000,000</td>
+  <td>nesting score</td>
+</tr>
+<tr>
+  <td>too large: bytes / line characters / children</td>
+  <td>1,000,000 / 5,000 / 50,000</td>
+  <td>files left out</td>
+</tr>
+</tbody>
+</table></div>
+<p>A <code>.kryptonignore</code> file, waivers and <code>--level</code> change what is scored and how strictly. The numbers above are fixed in the engine; to
+change one, edit <code>settings.rs</code> and rebuild (<code>krypton update</code> rebuilds from your clone).</p>
+
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="command-reference"><span><svg class="ar lf" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg> Previous</span>Commands</a><a class="next" href="architecture"><span>Next <svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span>Architecture</a></nav>
+</main></div>
+<footer class="site"><div class="bar"><a class="mark" href="./" aria-label="Krypton, home"><pre class="xtal" aria-hidden="true">   /\   
+  /  \  
+ /    \ 
+ \    / 
+  \  /  
+   \/   </pre><b>Krypton</b></a><span><a href="https://github.com/pinklamb/Krypton">Source on GitHub</a></span></div></footer>
+</body>
+</html>

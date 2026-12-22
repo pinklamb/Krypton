@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Architecture | Krypton</title>
-<meta name="description" content="How Krypton is built: the local walker, the tree on the wire, the scoring server, and what each side can see.">
+<meta name="description" content="How Krypton is built: the walker, the tree format and the scoring engine, all in one program on your machine.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M8 1 13 8 8 15 3 8Z%27 fill=%27none%27 stroke=%27%236b4f8a%27 stroke-width=%271.4%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@200..600&family=IBM+Plex+Mono:wght@400&family=Instrument+Serif:ital@0;1&display=swap">
 <link rel="stylesheet" href="assets/site.css">
@@ -18,8 +18,8 @@
  /    \ 
  \    / 
   \  /  
-   \/   </pre><b>Kr</b><span>ypton</span></a><nav class="main" aria-label="Main"><a href="docs">Docs</a><a class="wide" href="./#story">Demo</a><a class="wide" href="docs#start">Get started</a><details class="more"><summary>Reference</summary><div class="menu"><a href="review">Review and setup</a><a href="prompt-caching">Prompt caching</a><a href="order">File ordering</a><a href="integrations">Integrations</a><a href="case-study">Case study</a><a href="command-reference">Commands</a><a href="api">API</a><a href="architecture">Architecture</a><a href="privacy">Privacy</a><a href="faq">FAQ</a></div></details><a class="gh" href="https://github.com/pinklamb/Krypton"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a></nav></div></header>
-<div class="wrap"><nav class="pages" aria-label="Documentation"><details open><summary>All pages</summary><h2>Start</h2><ul><li><a href="docs">Overview</a></li></ul><h2>Guides</h2><ul><li><a href="review">Review and setup</a></li><li><a href="prompt-caching">Prompt caching</a></li><li><a href="order">File ordering</a></li><li><a href="integrations">Integrations</a></li><li><a href="case-study">Case study</a></li></ul><h2>Reference</h2><ul><li><a href="command-reference">Commands</a></li><li><a href="api">API</a></li><li><a href="architecture" aria-current="page">Architecture</a><ul class="sub"><li><a href="#overview">Overview</a></li><li><a href="#components">Components</a></li><li><a href="#flow">The path of a file</a></li><li><a href="#visibility">What each side sees</a></li><li><a href="#server">The scoring server</a></li><li><a href="#checks">How it is checked</a></li><li><a href="#modes">Ways to run it</a></li></ul></li><li><a href="privacy">Privacy</a></li><li><a href="faq">FAQ</a></li></ul></details></nav><main id="content">
+   \/   </pre><b>Kr</b><span>ypton</span></a><nav class="main" aria-label="Main"><a href="docs">Docs</a><a class="wide" href="./#story">Demo</a><a class="wide" href="docs#start">Get started</a><details class="more"><summary>Reference</summary><div class="menu"><a href="review">Review and setup</a><a href="prompt-caching">Prompt caching</a><a href="order">File ordering</a><a href="integrations">Integrations</a><a href="case-study">Case study</a><a href="command-reference">Commands</a><a href="scoring">Scoring</a><a href="architecture">Architecture</a><a href="privacy">Privacy</a><a href="faq">FAQ</a></div></details><a class="gh" href="https://github.com/pinklamb/Krypton"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a></nav></div></header>
+<div class="wrap"><nav class="pages" aria-label="Documentation"><details open><summary>All pages</summary><h2>Start</h2><ul><li><a href="docs">Overview</a></li></ul><h2>Guides</h2><ul><li><a href="review">Review and setup</a></li><li><a href="prompt-caching">Prompt caching</a></li><li><a href="order">File ordering</a></li><li><a href="integrations">Integrations</a></li><li><a href="case-study">Case study</a></li></ul><h2>Reference</h2><ul><li><a href="command-reference">Commands</a></li><li><a href="scoring">Scoring</a></li><li><a href="architecture" aria-current="page">Architecture</a><ul class="sub"><li><a href="#overview">Overview</a></li><li><a href="#components">Components</a></li><li><a href="#flow">The path of a file</a></li><li><a href="#engine">The engine</a></li><li><a href="#checks">How it is checked</a></li></ul></li><li><a href="privacy">Privacy</a></li><li><a href="faq">FAQ</a></li></ul></details></nav><main id="content">
 
 
 
@@ -46,92 +46,40 @@
 
 <div class="eyebrow">Architecture</div>
 <h1>How Krypton is put together</h1>
-<p class="lede">Krypton has a local half that reads your code and a scoring half that only receives its structure. This page covers both, the format between them, and what each side can see.</p>
-<div class="glance"><div><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7 9 3 3-3 3M13 15h4"/></svg><b>A local half</b><span>Reads and parses your code, keeps the names.</span></div><div><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/></svg><b>A scoring half</b><span>Receives only structure, stores nothing.</span></div><div><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><b>HTTPS between</b><span>Structure and hashes out, numbers and hints back.</span></div></div>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+<p class="lede">Krypton is one program that runs on your computer: a parser that turns your code into syntax trees, and the scoring engine that rates them. This page shows how the pieces fit and where each one lives in the code.</p>
 <h2 id="overview">Overview</h2>
-<p>A file is parsed into a <b>syntax tree</b> on your machine, and only that is scored. Where the scorer needs a name it gets a short fingerprint, and the real name stays in a local book. The scorer returns numbers and hints, and your machine puts the names back.</p>
-
+<p>A file is parsed into a <b>syntax tree</b> with <a href="https://tree-sitter.github.io/">tree-sitter</a>, the tree is walked once to record every decision and how deep it sits, and the engine turns those numbers into ratings, flags, hints and the purity score. It all happens inside the <code>krypton</code> command, usually inside its Docker image. Nothing crosses the network.</p>
 <h2 id="components">Components</h2>
 <div class="scroll"><table>
-<tr><th>Component</th><th>Where it runs</th><th>What it does</th></tr>
-<tr><td><b>Client</b> (<code>krypton</code>)</td><td>Your machine</td><td>Parses each file (Python, JavaScript, TypeScript, TSX), writes the request, posts it, and keeps the names book.</td></tr>
-<tr><td><b>Wire format</b></td><td>Between the two</td><td>The request body: flat arrays for the tree, fingerprints for names, line shapes.</td></tr>
-<tr><td><b>Scoring server</b></td><td>Hosted</td><td>Validates the tree, scores it, returns JSON. Stateless: nothing from a request is stored. See <a href="api">API reference</a>.</td></tr>
-<tr><td><b>Engine</b></td><td>The scoring server</td><td>Counts decisions and nesting, applies the thresholds, raises flags, writes hints and the purity score. What it measures is in <a href="docs#how">How it works</a>.</td></tr>
-<tr><td><b>Names book</b></td><td>Your machine</td><td>A map from fingerprint to name, kept on your machine. It is how the answer gets its names back.</td></tr>
-<tr><td><b>Order</b></td><td>Your machine</td><td>Reads git history locally and sends only file names, token counts and which files each commit touched; the server decides whether a different file order would reuse more of a prompt cache. See <a href="order">file ordering</a>.</td></tr>
+<tr><th>Component</th><th>Code</th><th>What it does</th></tr>
+<tr><td><b>Walker</b></td><td><code>client/src/</code> (<code>parse</code>, <code>events</code>, <code>lang</code>)</td><td>Parses Python, JavaScript, TypeScript and TSX, and walks each tree depth first with an explicit stack, so very deep code cannot overflow it.</td></tr>
+<tr><td><b>Tree format</b></td><td><code>client/src/wire/</code></td><td>Writes each tree as flat arrays (kinds, parents, positions), line shapes and fingerprints for names: the engine's input.</td></tr>
+<tr><td><b>Engine</b></td><td><code>client/engine/</code></td><td>Counts decisions and nesting, applies the limits, raises flags, writes hints and the purity score. Every formula is in <a href="scoring">How scoring works</a>.</td></tr>
+<tr><td><b>Commands</b></td><td><code>client/src/*_command.rs</code></td><td><code>scan</code>, <code>setup</code>, <code>review</code>, <code>restore</code>, <code>impact</code>, <code>order</code> and the pre-push check, which all call the engine in the same process.</td></tr>
+<tr><td><b>Run log</b></td><td><code>.krypton/</code> in your project</td><td>Your settings, each logged run and its saved attempt, so <code>review</code> and <code>restore</code> can work. Git never sees it.</td></tr>
 </table></div>
-
 <h2 id="flow">The path of a file</h2>
 <div class="flow">
-<div class="here"><b>Your machine</b><span>Reads and parses each file, swaps names for hashes, keeps the table, puts names back in the answer.</span></div><i><svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></i>
-<div><b>Over HTTPS</b><span>Structure and hashes out; numbers and hints back.</span></div><i><svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></i>
-<div><b>Scoring server</b><span>Checks the tree, scores it, builds hints, returns JSON, stores nothing.</span></div>
+<div class="here"><b>Parse</b><span>tree-sitter builds the syntax tree.</span></div><i><svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></i>
+<div><b>Walk</b><span>Every decision, its depth, the lines, the outputs.</span></div><i><svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></i>
+<div><b>Score</b><span>Ratings, flags, hints and the purity score, with your names in the review.</span></div>
 </div>
-<p>Only the middle step crosses the network, over HTTPS.</p>
-
-<h2 id="visibility">What each side sees</h2>
-<div class="scroll"><table>
-<tr><th>Item</th><th>Stays on your machine</th><th>Sent to the scoring server</th></tr>
-<tr><td>Source text</td><td>Always</td><td>Never</td></tr>
-<tr><td>Identifiers and strings</td><td>The real text, and the names book</td><td>A 16-character fingerprint where a name is needed</td></tr>
-<tr><td>Structure</td><td>The full parse</td><td>Type, parent and position of every node</td></tr>
-<tr><td>Lines</td><td>The lines themselves</td><td>Each line's length and where its visible characters are</td></tr>
-<tr><td>Imports</td><td>The import text</td><td>Candidate file paths that exist in the same request</td></tr>
-<tr><td>Waiver comments</td><td>The comment</td><td>Whether the line is a comment by itself, and a fingerprint of the reason</td></tr>
-<tr><td>Credentials, repository</td><td>Always</td><td>Never</td></tr>
-</table></div>
-<div class="note"><b>The limits.</b> The server still sees file paths, the shape of every tree, line lengths and file sizes. Names are keyed with a fresh secret for every scan, so they cannot be recovered by hashing guesses. Two equal names have equal fingerprints, which is what lets the server compare them without reading them.</div>
-
-<h2 id="server">The scoring server</h2>
+<p>All three steps run in the same process on your machine.</p>
+<h2 id="engine">The engine</h2>
 <ul>
-<li><b>Stateless.</b> A request is scored and answered; no tree and no result is stored.</li>
-<li><b>Strict input.</b> A request is untrusted. Array lengths, parent order, ranges and unknown kinds are checked before anything is scored, and unknown fields are refused so a client typo cannot change a score.</li>
-<li><b>No client-set thresholds.</b> A client can change file selection and conventions, not the limits or weights, so it cannot read a hidden rating by moving a threshold and watching a flag flip.</li>
-<li><b>Bounded.</b> There are limits on body size, files per request and nodes per file. See <a href="api#limits">Limits</a>.</li>
+<li><b>Deterministic.</b> The same code always gets the same score, so a change's before and after are always judged the same way.</li>
+<li><b>Strict input.</b> The engine checks every tree it is given (array lengths, parent order, ranges, unknown kinds) before scoring, and refuses rather than guessing.</li>
+<li><b>No fallbacks.</b> A file it cannot parse or score is listed with the reason; it is never silently given a default score.</li>
+<li><b>Bounded.</b> Up to 2,000 files and 3,000,000 tree nodes per scan, so a huge folder fails clearly instead of filling memory. Skip what you don't need with <code>.kryptonignore</code>.</li>
 </ul>
-
 <h2 id="checks">How it is checked</h2>
 <ul>
-<li>The server's answer is required to equal the command line's answer for the same source, on the engine's own files plus edge cases: Unicode, Windows line endings, byte-order marks, syntax errors, waivers, very deep and very wide files.</li>
+<li>Decision counts match radon and ESLint's <code>complexity</code> rule on 14,051 Python files and 2,505 JavaScript and TypeScript files, apart from three documented differences.</li>
 <li>The walker's output is required to equal a reference implementation's, array by array, on 240 files in four languages.</li>
-<li>A test fails if any word of source appears in a request or in the server's answer before the names are put back.</li>
-<li>400 randomly damaged requests are sent to the server; none may cause a server error.</li>
+<li>2,500 randomly damaged requests are fed to the engine on every test run; none may make it panic.</li>
+<li>Every build runs strict lints and the full test suite (<code>sh client/quality.sh</code>).</li>
 </ul>
-
-<h2 id="modes">Ways to run it</h2>
-<div class="scroll"><table>
-<tr><th>Mode</th><th>Where code is read</th><th>Network</th><th>Status</th></tr>
-<tr><td><b>Command line</b> (<code>krypton</code>)</td><td>Your machine; the server gets the structure only</td><td>HTTPS to the server</td><td>Available</td></tr>
-<tr><td><b>Demo</b></td><td>The repository you connect is read on the demo's server, in memory, then dropped</td><td>HTTPS to GitHub and the server</td><td>Live: it builds the trees itself and uses the same server</td></tr>
-</table></div>
-
-<nav class="pager" aria-label="Previous and next"><a class="prev" href="api"><span><svg class="ar lf" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg> Previous</span>API</a><a class="next" href="privacy"><span>Next <svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span>Privacy</a></nav>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="scoring"><span><svg class="ar lf" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg> Previous</span>Scoring</a><a class="next" href="privacy"><span>Next <svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span>Privacy</a></nav>
 </main></div>
 <footer class="site"><div class="bar"><a class="mark" href="./" aria-label="Krypton, home"><pre class="xtal" aria-hidden="true">   /\   
   /  \  

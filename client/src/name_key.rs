@@ -1,7 +1,7 @@
 //! The key that digests names for one run.
 //!
 //! Every `krypton scan` and `krypton wire` makes a fresh 256-bit key from the operating system's random source, keeps it in memory, and drops
-//! it when the run ends. Nothing on the server or in the logs needs a digest to match one from another run: summaries, the run log and pull
+//! it when the run ends. Nothing on the engine or in the logs needs a digest to match one from another run: summaries, the run log and pull
 //! request comments all use the real names, which this machine puts back. So the strongest choice costs nothing: two requests cannot even be
 //! linked to each other. `KRYPTON_KEY` (64 hex characters) fixes the key instead, for byte-identical `krypton wire` output while debugging.
 

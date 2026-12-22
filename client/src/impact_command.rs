@@ -3,7 +3,7 @@
 //! It reads every source file of the repository on this machine, builds the call graph (see `callgraph`), finds the functions a change
 //! touched (lines added, changed or deleted since `--base`, `HEAD` by default, which covers uncommitted work; or the functions named with
 //! `--function`), and lists every function that calls them, directly or through others, up to `--depth` steps (3 by default). Nothing is
-//! sent to the server and nothing is scored: it is a map for the person or agent making the change, so they can see what else to check.
+//! sent to the engine and nothing is scored: it is a map for the person or agent making the change, so they can see what else to check.
 //!
 //! The last line says how many calls the graph could follow. Calls into other libraries, built-ins and calls decided at run time are not
 //! followed. A link that rests on a method's name alone (`order.charge()`, when only one `charge` method is in sight) is a guess, so it is

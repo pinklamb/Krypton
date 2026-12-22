@@ -8,7 +8,7 @@
 //! * it erases itself before the report prints and always gives the cursor back, even when the run fails;
 //! * it never slows or changes the scoring: a side thread only reads two counters and the stage name the run updates.
 //!
-//! Beside the diamond it names the stage the run is in (reading the files, building the trees with a count, scoring on the server). Plain
+//! Beside the diamond it names the stage the run is in (reading the files, building the trees with a count, scoring on the engine). Plain
 //! Unicode diamonds draw the same in every UTF-8 terminal, with no special font.
 
 use std::env;
@@ -304,7 +304,7 @@ mod tests {
     #[test]
     fn test_stage_beside() {
         assert_eq!(with_stage(frame(1, false), "Building the trees", 73, 145, false), "  ◈  Building the trees  73 of 145 files", "stage and count");
-        assert_eq!(with_stage(frame(2, false), "Scoring on the Krypton server", 145, 145, false), "  ◆  Scoring on the Krypton server", "no count when done");
+        assert_eq!(with_stage(frame(2, false), "Scoring", 145, 145, false), "  ◆  Scoring", "no count when done");
         assert_eq!(with_stage(frame(0, false), "", 0, 1, false), "  ◇", "no stage, no text");
     }
 

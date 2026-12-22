@@ -1,7 +1,7 @@
-//! `krypton order REPO [--subdir DIR] [--ext .py,.ts] [--files LIST|-] [--tokens-from COUNTS.json] [--post] [--json]`
-//! reads the repository's git history on this machine and builds the `POST /v1/order` body: the prompt's files with token counts, and which of
-//! them each recent commit touched. `--model` picks the tokenizer the counts come from (see `tokens.rs`). File names and numbers only: no source text, commit messages or authors leave the machine. With
-//! `--post` it sends the body and prints the server's decision; without, it prints the body.
+//! `krypton order REPO [--subdir DIR] [--ext .py,.ts] [--files LIST|-] [--tokens-from COUNTS.json] [--json] [--body]`
+//! reads the repository's git history on this machine: the prompt's files with token counts, and which of them each recent commit touched,
+//! and asks the Krypton engine (in this process) whether a different file order would keep more of a prompt cache. `--model` picks the
+//! tokenizer the counts come from (see `tokens.rs`). `--body` prints the engine's input instead of its decision.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
@@ -11,7 +11,6 @@ use std::process::Command;
 
 use serde_json::{json, Value};
 
-use crate::http::Server;
 use crate::tokens::Counter;
 
 use crate::Failure;
@@ -28,7 +27,7 @@ fn read_input(path: &str) -> Result<Vec<u8>, Failure> {
 /// The newest this many commits are read: the decision looks at the latest 200 and replays against the 200 before them.
 const COMMITS: &str = "-n400";
 const USAGE: &str =
-    "usage: krypton order REPO [--subdir DIR] [--ext .py,.ts] [--files LIST.txt|-] [--model NAME | --tokenizer o200k_base|cl100k_base|estimate | --tokens-from COUNTS.json] [--post] [--json]";
+    "usage: krypton order REPO [--subdir DIR] [--ext .py,.ts] [--files LIST.txt|-] [--model NAME | --tokenizer o200k_base|cl100k_base|estimate | --tokens-from COUNTS.json] [--json] [--body]";
 
 struct Options {
     repo: PathBuf,
@@ -38,8 +37,7 @@ struct Options {
     tokens_from: Option<PathBuf>,
     model: Option<String>,
     tokenizer: Option<String>,
-    server: Option<String>,
-    post: bool,
+    body: bool,
     json: bool,
 }
 
@@ -56,8 +54,7 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
         tokens_from: None,
         model: None,
         tokenizer: None,
-        server: None,
-        post: false,
+        body: false,
         json: false,
     };
     let mut words = args.iter();
@@ -68,11 +65,7 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
             "--subdir" => options.subdir = value("--subdir")?,
             "--ext" => options.suffixes = value("--ext")?.split(',').map(|part| part.trim().to_string()).collect(),
             "--files" => options.files = Some(value("--files")?),
-            "--server" => {
-                options.server = Some(value("--server")?);
-                options.post = true;
-            }
-            "--post" => options.post = true,
+            "--body" => options.body = true,
             "--json" => options.json = true,
             "--model" => options.model = Some(value("--model")?),
             "--tokenizer" => options.tokenizer = Some(value("--tokenizer")?),
@@ -190,9 +183,8 @@ pub fn run(args: &[String]) -> Result<(), Failure> {
     let counts = token_counts(&options, &base, &names)?;
     let files: Vec<Value> = names.iter().map(|name| json!({ "path": name, "tokens": counts.get(name).copied().unwrap_or(0) })).collect();
     let body = json!({ "wire_version": 1, "files": files, "history": history, "in_flux": in_flux });
-    if options.post {
-        let answer =
-            Server::from_flag(options.server.as_deref())?.post("/v1/order", &serde_json::to_vec(&body).map_err(|error| Failure::Output(error.to_string()))?)?;
+    if !options.body {
+        let answer = crate::scoring::order_body(&serde_json::to_vec(&body).map_err(|error| Failure::Output(error.to_string()))?)?;
         let result = answer.get("result").cloned().unwrap_or(Value::Null);
         let text = if options.json {
             serde_json::to_string_pretty(&result).map_err(|error| Failure::Output(error.to_string()))?
@@ -207,7 +199,7 @@ pub fn run(args: &[String]) -> Result<(), Failure> {
     out.flush().map_err(|error| Failure::Output(error.to_string()))
 }
 
-/// The orders the server tried, best first: `name 63.0%, name 61.2%, ...`.
+/// The orders the engine tried, best first: `name 63.0%, name 61.2%, ...`.
 fn tried_line(result: &Value) -> String {
     let mut tried: Vec<(String, f64)> = result
         .get("tried")
@@ -220,7 +212,7 @@ fn tried_line(result: &Value) -> String {
     tried.iter().map(|(name, kept)| format!("{name} {:.1}%", kept * 100.0)).collect::<Vec<_>>().join(", ")
 }
 
-/// The human summary of the server's decision: what it decided and why, every order it tried, then the order when it changed.
+/// The human summary of the engine's decision: what it decided and why, every order it tried, then the order when it changed.
 fn render(result: &Value, files: usize) -> String {
     let text = |key: &str| result.get(key).and_then(Value::as_str).unwrap_or_default().to_string();
     let backtest = result.get("backtest").cloned().unwrap_or(Value::Null);

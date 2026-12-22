@@ -1,5 +1,5 @@
-//! The Krypton client. It parses source code into a syntax tree on this machine and builds the request for a Krypton server; only the tree
-//! (node kinds, positions, line shapes and digests of names) is sent, never source text.
+//! The Krypton client library. It parses source code into a syntax tree and builds the request the Krypton engine scores: the tree (node
+//! kinds, positions, line shapes and digests of names), never source text. The `krypton` command hands it to the engine in the same process.
 //!
 //! | Module | Responsibility |
 //! |---|---|
@@ -7,7 +7,7 @@
 //! | `lang` | the supported languages, one file each |
 //! | `parse` | source text to tree |
 //! | `events` | `walk_events`: iterative walk with depth and exit events |
-//! | `wire` | the wire serializer: a file in, the JSON request for the server out (`wire/` has its own small modules) |
+//! | `wire` | the wire serializer: a file in, the JSON request for the engine out (`wire/` has its own small modules) |
 //!
 //! Errors are values, never fallbacks: every operation that can fail returns a [`WalkError`] or a [`WireError`] and nothing is silently
 //! replaced by an empty string, a default or `None`.

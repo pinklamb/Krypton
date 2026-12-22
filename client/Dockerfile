@@ -13,6 +13,8 @@ FROM rust:1-bookworm AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
+COPY engine/Cargo.toml ./engine/Cargo.toml
+COPY engine/src ./engine/src
 RUN cargo build --release --locked
 
 FROM debian:bookworm-slim
@@ -24,7 +26,7 @@ COPY --from=build /src/target/release/krypton /usr/local/bin/krypton
 WORKDIR /repo
 # the settings page of `krypton setup` listens on every interface inside the container; publish it as -p 127.0.0.1:7777:7777 so only this computer reaches it
 ENV KRYPTON_LISTEN=0.0.0.0:7777
-# the Krypton token from `krypton login` lives here; the README's helper keeps it in the krypton-home volume so it survives each run
+# Krypton keeps small per-user state here (the update check); the helper keeps it in the krypton-home volume so it survives each run
 ENV KRYPTON_HOME=/krypton-home
 EXPOSE 7777
 ENTRYPOINT ["krypton"]

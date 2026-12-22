@@ -1,19 +1,21 @@
 //! The git pre-push hook `krypton setup` can install: before every `git push` on this computer, Krypton scores the commits being pushed
-//! with the pull request gate's rule and stops a push that breaks it (`krypton prepush`). It goes where git looks for hooks (`.git/hooks`,
-//! or `core.hooksPath`), so it is never committed and only checks pushes made from this clone. Like the workflow (`workflow.rs`), a hook
-//! setup wrote carries its line and is rewritten or removed as the setting changes; a pre-push hook of your own is never touched.
+//! with the rule setup chose (see `gate.rs`) and stops a push that breaks it (`krypton prepush`). It goes where git looks for hooks
+//! (`.git/hooks`, or `core.hooksPath`), so it is never committed and only checks pushes made from this clone. A hook setup wrote carries
+//! its [`OURS`] line and is rewritten or removed as the setting changes; a pre-push hook of your own is never touched.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::workflow::OURS;
 use crate::Failure;
 
+/// The line that marks a hook as setup's own, to rewrite or remove when the setting changes. Removing it keeps a hand-edited hook as it is.
+pub const OURS: &str = "# Written by `krypton setup`";
+
 /// The hook. It runs on your computer, where `krypton` is a shell function a hook cannot see, so it calls the image the way that function
-/// does, handing git's lines to `krypton prepush`. Only exit 1 (the code broke the gate) stops the push; anything else lets it through.
+/// does, handing git's lines to `krypton prepush`. Only exit 1 (the code broke the rule) stops the push; anything else lets it through.
 const SCRIPT: &str = r#"#!/bin/sh
-# Written by `krypton setup`: before each git push, Krypton scores the commits being pushed and stops the push if they break the gate.
+# Written by `krypton setup`: before each git push, Krypton scores the commits being pushed and stops the push if they break your rule.
 # Skip it once with: git push --no-verify. Turn it off with: krypton setup --hook off (or delete this file).
 image="${KRYPTON_IMAGE:-krypton}"
 here="$(git rev-parse --show-toplevel)"

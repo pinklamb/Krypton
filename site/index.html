@@ -19,7 +19,7 @@
 <header class="bar bbar">
   <span></span><pre class="xtal" id="xtal" hidden></pre>
   <button class="menu" id="menuBtn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="bnav"><i></i><i></i></button>
-  <nav class="bnav" id="bnav" aria-label="Main"><a href="#loop">How it works</a><a href="#story">Demo</a><a href="docs">Docs</a><a href="tree">Visualize</a></nav>
+  <nav class="bnav" id="bnav" aria-label="Main"><a href="#loop">How it works</a><a href="#story">Demo</a><a href="docs">Docs</a><a href="scoring">Scoring</a></nav>
 </header>
 
 <main>
@@ -29,7 +29,7 @@
     <div class="msg">
       <h1>Keep the reins on your code.</h1>
       <p class="sum">Krypton untangles AI code before the PR is ever opened. It maps every function your agent writes into a tree on your machine, and a fast scoring engine written in Rust tells the agent what to clean up while it works.</p>
-      <div class="links"><a href="tree">Visualize your repo <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9 9 3M4 3h5v5"/></svg></a><a href="#loop">See how the loop works</a></div>
+      <div class="links"><a href="scoring">How scoring works <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 9 9 3M4 3h5v5"/></svg></a><a href="#loop">See how the loop works</a></div>
     </div>
     <a class="scrollcue" href="#loop" aria-label="Scroll down to how it works"><span>scroll</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M3.5 9 8 13.5 12.5 9"/></svg></a>
   </section>
@@ -43,7 +43,7 @@
       <div class="pipe-row" role="listitem"><span class="pc"><i>&gt;</i>Krypton scores</span><span class="pd">every function, across the full syntax tree</span></div>
       <div class="pipe-row" role="listitem"><span class="pc"><i>&gt;</i>Agent refactors</span><span class="pd">the hotspots, until the code meets your target</span></div>
       <div class="pipe-loop" aria-hidden="true"><svg class="lp" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></svg>scores and refactors repeat until the target is met</div>
-      <div class="pipe-row end" role="listitem"><span class="pc"><i>&gt;</i>Clean pull request</span><span class="pd">the GitHub Action stays as an optional safety net</span></div>
+      <div class="pipe-row end" role="listitem"><span class="pc"><i>&gt;</i>Clean pull request</span><span class="pd">the push check holds every push to your rule</span></div>
     </div>
   </section>
 
@@ -82,9 +82,9 @@ Ticket: fix discount rounding
 
   <section class="priv" id="privacy" aria-labelledby="priv-h">
     <div><h2 id="priv-h" class="reveal">Your source code never leaves your machine.</h2>
-      <p class="reveal">Krypton parses your code on your computer and swaps every function, variable and file name for a keyed hash. Only the structure is sent to be scored. The key is made fresh for every scan and stays with you.</p></div>
-    <pre class="fig reveal"><span class="p">$</span> <span class="cm">krypton wire folder/filename.py</span>
-<span class="c"># prints exactly what would be sent for that file</span>
+      <p class="reveal">Krypton parses and scores your code on your computer, in one program. No account, no server, nothing uploaded: it works with the network unplugged.</p></div>
+    <pre class="fig reveal"><span class="p">$</span> <span class="cm">krypton scan .</span>
+<span class="c"># parsed and scored right here; nothing is sent</span>
 <span class="p">$</span> <span class="cm">krypton scan . --base origin/main</span>
 <span class="c"># scores only what this branch changed</span></pre>
   </section>
@@ -122,12 +122,12 @@ Ticket: fix discount rounding
     </article>
     </section>
 
-    <article class="row safety"><div><h3 class="reveal" id="team">GitHub Action&nbsp;<svg class="h3i" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></h3><p class="reveal">Need team-wide guardrails? <code class="ic">krypton setup</code> writes <code class="ic">.github/workflows/krypton.yml</code> for you. Hold each pull request to never worse, or to a target for the code it changes, without legacy code ever blocking a merge.</p></div>
-      <div class="fig checks reveal" role="img" aria-label="The workflow krypton setup writes, and example pull request checks with a Krypton gate line: Purity up from 71% to 74%, plus 3.">
-        <div class="wf"><code>.github/workflows/krypton.yml</code><span>written by krypton setup</span></div>
-        <div class="r"><i></i>build<span>passed</span></div>
+    <article class="row safety"><div><h3 class="reveal" id="team">Push check</h3><p class="reveal">Want a guardrail? <code class="ic">krypton setup</code> can install a git pre-push hook that scores every push on your machine first. Hold each push to never worse, or to a target for the code it changes, without legacy code ever blocking you.</p></div>
+      <div class="fig checks reveal" role="img" aria-label="The pre-push hook krypton setup installs, and an example push check: Purity up from 71% to 74%, plus 3.">
+        <div class="wf"><code>.git/hooks/pre-push</code><span>installed by krypton setup</span></div>
+        <div class="r"><i></i>git push<span>started</span></div>
         <div class="r"><i></i>tests<span>passed</span></div>
-        <div class="r hl"><b class="kd" aria-hidden="true">&#9670;</b>Krypton gate<span>Purity <svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5 9 8.5H1z"/></svg> 71% <svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg> 74% (+3)</span></div>
+        <div class="r hl"><b class="kd" aria-hidden="true">&#9670;</b>Krypton push check<span>Purity <svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5 9 8.5H1z"/></svg> 71% <svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg> 74% (+3)</span></div>
         <div class="fn">Example values.</div>
       </div>
     </article>
@@ -135,14 +135,13 @@ Ticket: fix discount rounding
 
   <section class="close" id="start" aria-labelledby="start-h">
     <div><h2 id="start-h" class="reveal">Take the reins.</h2>
-      <p class="reveal" style="margin:0 0 28px">Connect with GitHub, or install the CLI and wire Krypton into your agent&rsquo;s loop to write cleaner code today.</p>
+      <p class="reveal" style="margin:0 0 28px">Install the CLI and wire Krypton into your agent&rsquo;s loop to write cleaner code today.</p>
       <div class="acts reveal"><a class="cta" href="docs">Read the CLI docs <svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></a></div></div>
     <div class="fig own reveal" id="own">
-      <h3 class="ownh">Visualize your code</h3>
-      <p class="ownp">Try it on any public or private repository in your browser. No install needed.</p>
-      <a class="gh" href="tree"><svg class="ghi" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>Continue with GitHub<svg class="gha" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14m-7-7l7 7l-7 7"/></svg>
-</a>
-      <ul class="pts"><li>Read-only access</li><li>Scored in memory, never stored</li><li>Access ends with your visit</li></ul>
+      <h3 class="ownh">Install in one line</h3>
+      <p class="ownp">macOS, Linux, WSL and Git Bash: <code class="ic" style="white-space:normal;word-break:break-all;border-radius:8px">curl -fsSL https://raw.githubusercontent.com/pinklamb/Krypton/main/install.sh | sh</code>. Windows PowerShell: <code class="ic" style="white-space:normal;word-break:break-all;border-radius:8px">irm https://raw.githubusercontent.com/pinklamb/Krypton/main/install.ps1 | iex</code>.</p>
+      <a class="gh" href="docs#start">Get started</a>
+      <ul class="pts"><li>Runs on your machine</li><li>No account</li><li>Nothing uploaded</li></ul>
     </div>
   </section>
 </main>

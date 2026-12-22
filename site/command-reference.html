@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Command reference | Krypton</title>
-<meta name="description" content="Every Krypton client command: scan, order and wire, with their options, token counting and exit codes.">
+<meta name="description" content="Every Krypton command: scan and order, with their options, token counting and exit codes.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M8 1 13 8 8 15 3 8Z%27 fill=%27none%27 stroke=%27%236b4f8a%27 stroke-width=%271.4%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@200..600&family=IBM+Plex+Mono:wght@400&family=Instrument+Serif:ital@0;1&display=swap">
 <link rel="stylesheet" href="assets/site.css">
@@ -18,8 +18,8 @@
  /    \ 
  \    / 
   \  /  
-   \/   </pre><b>Kr</b><span>ypton</span></a><nav class="main" aria-label="Main"><a href="docs">Docs</a><a class="wide" href="./#story">Demo</a><a class="wide" href="docs#start">Get started</a><details class="more"><summary>Reference</summary><div class="menu"><a href="review">Review and setup</a><a href="prompt-caching">Prompt caching</a><a href="order">File ordering</a><a href="integrations">Integrations</a><a href="case-study">Case study</a><a href="command-reference">Commands</a><a href="api">API</a><a href="architecture">Architecture</a><a href="privacy">Privacy</a><a href="faq">FAQ</a></div></details><a class="gh" href="https://github.com/pinklamb/Krypton"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a></nav></div></header>
-<div class="wrap"><nav class="pages" aria-label="Documentation"><details open><summary>All pages</summary><h2>Start</h2><ul><li><a href="docs">Overview</a></li></ul><h2>Guides</h2><ul><li><a href="review">Review and setup</a></li><li><a href="prompt-caching">Prompt caching</a></li><li><a href="order">File ordering</a></li><li><a href="integrations">Integrations</a></li><li><a href="case-study">Case study</a></li></ul><h2>Reference</h2><ul><li><a href="command-reference" aria-current="page">Commands</a><ul class="sub"><li><a href="#scan">krypton scan</a></li><li><a href="#order">krypton order</a></li><li><a href="#wire">krypton wire</a></li><li><a href="#exit">Exit codes</a></li><li><a href="#scanned">What gets scanned</a></li><li><a href="#examples">Examples</a></li></ul></li><li><a href="api">API</a></li><li><a href="architecture">Architecture</a></li><li><a href="privacy">Privacy</a></li><li><a href="faq">FAQ</a></li></ul></details></nav><main id="content">
+   \/   </pre><b>Kr</b><span>ypton</span></a><nav class="main" aria-label="Main"><a href="docs">Docs</a><a class="wide" href="./#story">Demo</a><a class="wide" href="docs#start">Get started</a><details class="more"><summary>Reference</summary><div class="menu"><a href="review">Review and setup</a><a href="prompt-caching">Prompt caching</a><a href="order">File ordering</a><a href="integrations">Integrations</a><a href="case-study">Case study</a><a href="command-reference">Commands</a><a href="scoring">Scoring</a><a href="architecture">Architecture</a><a href="privacy">Privacy</a><a href="faq">FAQ</a></div></details><a class="gh" href="https://github.com/pinklamb/Krypton"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a></nav></div></header>
+<div class="wrap"><nav class="pages" aria-label="Documentation"><details open><summary>All pages</summary><h2>Start</h2><ul><li><a href="docs">Overview</a></li></ul><h2>Guides</h2><ul><li><a href="review">Review and setup</a></li><li><a href="prompt-caching">Prompt caching</a></li><li><a href="order">File ordering</a></li><li><a href="integrations">Integrations</a></li><li><a href="case-study">Case study</a></li></ul><h2>Reference</h2><ul><li><a href="command-reference" aria-current="page">Commands</a><ul class="sub"><li><a href="#scan">krypton scan</a></li><li><a href="#order">krypton order</a></li><li><a href="#exit">Exit codes</a></li><li><a href="#scanned">What gets scanned</a></li><li><a href="#examples">Examples</a></li></ul></li><li><a href="scoring">Scoring</a></li><li><a href="architecture">Architecture</a></li><li><a href="privacy">Privacy</a></li><li><a href="faq">FAQ</a></li></ul></details></nav><main id="content">
 
 
 
@@ -50,21 +50,20 @@
 
 <h2 id="scan">krypton scan</h2>
 <pre><code>krypton scan REPO [options]</code></pre>
-<p>Builds the syntax tree of every source file under REPO on this machine and prints the server's review.</p>
+<p>Builds the syntax tree of every source file under REPO and scores it, both on this machine, then prints the review with your real function names. <a href="scoring">How scoring works</a> explains the numbers.</p>
 <div class="scroll"><table>
 <tr><th>Option</th><th>What it does</th></tr>
 <tr><td><code>--level relaxed|standard|strict</code></td><td>How strict the flag limit is. Default <code>standard</code>.</td></tr>
 <tr><td><code>--base REF</code></td><td>Score only files and lines changed since a git ref (new files count in full).</td></tr>
-<tr><td><code>--names</code></td><td>Put your real function names back into the review. They never left your machine.</td></tr>
 <tr><td><code>--full</code></td><td>Print the full review with every flagged file and hint. At a terminal the review is short: the crystal beside the purity score and the five most tangled functions under their real names. A pipe, an agent or CI always gets the full review.</td></tr>
-<tr><td><code>--json</code></td><td>Print the server's result as JSON instead of the review.</td></tr>
+<tr><td><code>--json</code></td><td>Print the engine's result as JSON instead of the review.</td></tr>
 <tr><td><code>--no-loader</code></td><td>Do not draw the lavender crystal while the scan runs. It only appears on a real terminal (never in a pipe, in CI or with <code>--json</code> output) and is also switched off by <code>KRYPTON_NO_LOADER</code>; <code>NO_COLOR</code> draws it without colour.</td></tr>
-<tr><td><code>--save FILE</code></td><td>Also write the server's whole answer to a file.</td></tr>
+<tr><td><code>--save FILE</code></td><td>Also write the engine's whole answer to a file.</td></tr>
 </table></div>
 
 <h2 id="order">krypton order</h2>
 <pre><code>krypton order REPO [options]</code></pre>
-<p>Reads the repository's git history on this machine and builds a request that holds only file names, token counts and which files each recent commit touched. With <code>--post</code> it sends the request and prints the server's decision: <code>keep</code> (send your request unchanged) or <code>reorder</code> with the order to use. Without them it prints the request. See <a href="order">file ordering</a>.</p>
+<p>Reads the repository's git history on this machine and works out, from file names, token counts and which files each recent commit touched, whether a different file order would keep more of a prompt cache. It prints the decision: <code>keep</code> (send your request unchanged) or <code>reorder</code> with the order to use. Without them it prints the request. See <a href="order">file ordering</a>.</p>
 <div class="scroll"><table>
 <tr><th>Option</th><th>What it does</th></tr>
 <tr><td><code>--subdir DIR</code>, <code>--ext .py,.ts</code></td><td>Which folder and file suffixes go in the prompt. Default: the whole repository, <code>.py</code>.</td></tr>
@@ -72,7 +71,7 @@
 <tr><td><code>--model NAME</code></td><td>Which model the prompt is for, so file sizes are counted in that model's tokens. See <a href="#tokens">Token counts</a>.</td></tr>
 <tr><td><code>--tokenizer o200k_base|cl100k_base|estimate</code></td><td>Choose the tokenizer directly.</td></tr>
 <tr><td><code>--tokens-from FILE.json</code></td><td>Counts you computed yourself: <code>{"path": tokens}</code>.</td></tr>
-<tr><td><code>--post</code></td><td>Send the request and print the decision.</td></tr>
+<tr><td><code>--body</code></td><td>Print the engine's input (file names, token counts, history) instead of the decision.</td></tr>
 <tr><td><code>--json</code></td><td>Print the decision as JSON.</td></tr>
 </table></div>
 
@@ -86,55 +85,50 @@
 <tr><td>no model</td><td>An estimate of 3.5 characters per token. The command says so.</td></tr>
 </table></div>
 
-<h2 id="wire">krypton wire</h2>
-<pre><code>krypton wire FILE... [--root DIR] [--level L] [--config FILE.json]
-krypton wire --stdin-json &lt; files.json</code></pre>
-<p>Prints the request body instead of sending it, so you can read exactly what would leave your machine. <code>--stdin-json</code> takes <code>{"path": "source text"}</code> on standard input, so a program that holds code in memory never writes it to disk. A <code>.gitattributes</code> entry adds its <code>linguist-vendored</code> and <code>linguist-generated</code> patterns. <code>--names-out FILE</code> writes the table that maps fingerprints back to your names.</p>
 
 <h2 id="exit">Exit codes</h2>
 <div class="scroll"><table>
 <tr><th>Code</th><th>Meaning</th><th>What to do</th></tr>
 <tr><td><code>0</code></td><td>Done; the code passed.</td><td></td></tr>
-<tr><td><code>1</code></td><td>The code failed the check: the review flagged it, or the gate's rule was not met.</td><td>See the most tangled functions in the output.</td></tr>
+<tr><td><code>1</code></td><td>The code failed the check: the review flagged it, or your rule was not met on a push.</td><td>See the most tangled functions in the output.</td></tr>
 <tr><td><code>2</code></td><td>Wrong usage: a missing folder or a bad option.</td><td>The message shows the right form.</td></tr>
-<tr><td><code>3</code></td><td><code>krypton report</code> was not posted: the Krypton app is not installed on the repository.</td><td>Nothing; the Action posts as github-actions instead.</td></tr>
 <tr><td><code>4</code></td><td>A file could not be read or turned into a tree.</td><td>Check the file is valid Python, JavaScript or TypeScript, or skip it with <code>.kryptonignore</code>.</td></tr>
 <tr><td><code>5</code></td><td>This computer refused: out of memory or disk, or no permission to write.</td><td>Free memory or disk space, or check the folder's permissions.</td></tr>
-<tr><td><code>6</code></td><td>The Krypton server could not be reached, even after trying again.</td><td>Check your connection and <code>KRYPTON_SERVER</code>; try again in a few minutes.</td></tr>
-<tr><td><code>7</code></td><td>The Krypton server is busy or rate limited, even after waiting as it asked.</td><td>Wait a minute and run it again.</td></tr>
-<tr><td><code>8</code></td><td>The Krypton server refused the request: a login, a size or a version it does not accept.</td><td>The message says which: <code>krypton login</code>, <code>.kryptonignore</code>, or <code>krypton update</code>.</td></tr>
-<tr><td><code>9</code></td><td>Scoring failed on the Krypton server, or its answer could not be read.</td><td>Not your code; try again later, and report it if it keeps happening.</td></tr>
+<tr><td><code>6</code></td><td>Anthropic's token counter (<code>order --model claude-...</code>) could not be reached. Scoring never needs the network.</td><td>Check your connection, or count locally with <code>--tokenizer o200k_base</code>.</td></tr>
+<tr><td><code>7</code></td><td>The token counter is busy or rate limited.</td><td>Wait a minute and run it again.</td></tr>
+<tr><td><code>8</code></td><td>Refused: the project is too large to score in one go (over 2,000 files or 3,000,000 tree nodes), or the token counter said no.</td><td>Skip folders with <code>.kryptonignore</code>, or scan a subfolder.</td></tr>
+<tr><td><code>9</code></td><td>The scoring engine failed.</td><td>Not your code: please report it on GitHub with the message.</td></tr>
 <tr><td><code>10</code></td><td>Setup could not finish: the local settings page could not start (often port 7777 is taken).</td><td>Close what uses the port, set <code>KRYPTON_LISTEN</code>, or answer in the terminal.</td></tr>
 <tr><td><code>11</code></td><td>Docker is not installed or not running (from the <code>krypton</code> helper).</td><td>Install or start Docker Desktop.</td></tr>
 <tr><td><code>12</code></td><td>The Krypton image is not built yet, or could not be updated or rebuilt (from the <code>krypton</code> helper).</td><td>Run <code>krypton update</code>; it pulls the code into your clone and rebuilds the image.</td></tr>
 <tr><td><code>75</code></td><td>A newer version is ready; the helper updates your clone and rebuilds.</td><td>Nothing.</td></tr>
-<tr><td><code>130</code></td><td>Cancelled with Ctrl+C or Esc (while waiting for the GitHub login or on the settings page).</td><td>Nothing; run it again when ready.</td></tr>
+<tr><td><code>130</code></td><td>Cancelled with Ctrl+C or Esc (while the settings page is open).</td><td>Nothing; run it again when ready.</td></tr>
 </table></div>
-<p>A busy or unreachable server is tried again up to four times, waiting as long as it asks, before Krypton stops with <code>6</code> or <code>7</code>. Every failure prints its reason, then a <code>Hint:</code> line with the fix.</p>
+<p>Every failure prints its reason, then a <code>Hint:</code> line with the fix.</p>
 
 <h2 id="scanned">What gets scanned</h2>
 <ul>
 <li><code>.js .jsx .mjs .cjs .ts .tsx .mts .cts .py</code></li>
 <li>Whatever your <code>.gitignore</code> files ignore is never read (git's own rules: nested files, <code>!</code> exceptions and <code>.git/info/exclude</code>), and a <code>.kryptonignore</code> file next to it adds more paths in the same syntax, for code you keep in git but do not want scored, such as generated files or test fixtures.</li>
 <li>Dependency and build folders (<code>node_modules</code>, <code>dist</code>, <code>build</code>, <code>.git</code>, virtual environments and the like) are never read, even when nothing ignores them.</li>
-<li>The server also leaves out vendored and generated code by path and by name (minified and bundled files, copies of well-known libraries such as bootstrap or jQuery, anything <code>.gitattributes</code> marks <code>linguist-vendored</code> or <code>linguist-generated</code>), and lists each with the reason.</li>
+<li>The engine also leaves out vendored and generated code by path and by name (minified and bundled files, copies of well-known libraries such as bootstrap or jQuery, anything <code>.gitattributes</code> marks <code>linguist-vendored</code> or <code>linguist-generated</code>), and lists each with the reason.</li>
 <li>A <code>krypton: ignore -- reason</code> comment above a function waives it. The review lists every waiver with its reason.</li>
 </ul>
 
 <h2 id="examples">Examples</h2>
-<pre><code><span class="c"># everything on this branch, for CI (exit code 1 on failure)</span>
+<pre><code><span class="c"># everything on this branch (exit code 1 on failure)</span>
 krypton scan . --base origin/main
 
 <span class="c"># be gentle while cleaning up</span>
 krypton scan src --level relaxed
 
-<span class="c"># exactly what would be sent</span>
-krypton wire folder/filename.py &gt; request.json
+<span class="c"># the review as JSON, for an agent</span>
+krypton scan . --base HEAD --json &gt; review.json
 
 <span class="c"># should I reorder this prompt? count in GPT-4o tokens</span>
-krypton order . --subdir src --ext .py,.ts --model gpt-4o --post</code></pre>
+krypton order . --subdir src --ext .py,.ts --model gpt-4o</code></pre>
 
-<nav class="pager" aria-label="Previous and next"><a class="prev" href="case-study"><span><svg class="ar lf" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg> Previous</span>Case study</a><a class="next" href="api"><span>Next <svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span>API</a></nav>
+<nav class="pager" aria-label="Previous and next"><a class="prev" href="case-study"><span><svg class="ar lf" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg> Previous</span>Case study</a><a class="next" href="scoring"><span>Next <svg class="ar" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h11M9 3.5 13.5 8 9 12.5"/></svg></span>Scoring</a></nav>
 </main></div>
 <footer class="site"><div class="bar"><a class="mark" href="./" aria-label="Krypton, home"><pre class="xtal" aria-hidden="true">   /\   
   /  \  

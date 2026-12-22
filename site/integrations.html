@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Integrations | Krypton</title>
-<meta name="description" content="Use Krypton with coding agents, CI, Docker, and its local dashboard and review page.">
+<meta name="description" content="Use Krypton with coding agents, the pull request gate, and its local dashboard and review page; install it by hand.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M8 1 13 8 8 15 3 8Z%27 fill=%27none%27 stroke=%27%236b4f8a%27 stroke-width=%271.4%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@200..600&family=IBM+Plex+Mono:wght@400&family=Instrument+Serif:ital@0;1&display=swap">
 <link rel="stylesheet" href="assets/site.css">
@@ -19,7 +19,7 @@
  \    / 
   \  /  
    \/   </pre><b>Kr</b><span>ypton</span></a><nav class="main" aria-label="Main"><a href="docs">Docs</a><a class="wide" href="./#story">Demo</a><a class="wide" href="docs#start">Get started</a><details class="more"><summary>Reference</summary><div class="menu"><a href="review">Review and setup</a><a href="prompt-caching">Prompt caching</a><a href="order">File ordering</a><a href="integrations">Integrations</a><a href="case-study">Case study</a><a href="command-reference">Commands</a><a href="scoring">Scoring</a><a href="architecture">Architecture</a><a href="privacy">Privacy</a><a href="faq">FAQ</a></div></details><a class="gh" href="https://github.com/pinklamb/Krypton"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a></nav></div></header>
-<div class="wrap"><nav class="pages" aria-label="Documentation"><details open><summary>All pages</summary><h2>Start</h2><ul><li><a href="docs">Overview</a></li></ul><h2>Guides</h2><ul><li><a href="review">Review and setup</a></li><li><a href="prompt-caching">Prompt caching</a></li><li><a href="order">File ordering</a></li><li><a href="integrations" aria-current="page">Integrations</a><ul class="sub"><li><a href="#agents">Coding agents</a></li><li><a href="#ci">Pre-commit and CI</a></li><li><a href="#docker">Docker</a></li><li><a href="#local">On your computer</a></li></ul></li><li><a href="case-study">Case study</a></li></ul><h2>Reference</h2><ul><li><a href="command-reference">Commands</a></li><li><a href="scoring">Scoring</a></li><li><a href="architecture">Architecture</a></li><li><a href="privacy">Privacy</a></li><li><a href="faq">FAQ</a></li></ul></details></nav><main id="content">
+<div class="wrap"><nav class="pages" aria-label="Documentation"><details open><summary>All pages</summary><h2>Start</h2><ul><li><a href="docs">Overview</a></li></ul><h2>Guides</h2><ul><li><a href="review">Review and setup</a></li><li><a href="prompt-caching">Prompt caching</a></li><li><a href="order">File ordering</a></li><li><a href="integrations" aria-current="page">Integrations</a><ul class="sub"><li><a href="#agents">Coding agents</a></li><li><a href="#ci">Pre-commit and CI</a></li><li><a href="#manual">Install by hand</a></li><li><a href="#local">On your computer</a></li></ul></li><li><a href="case-study">Case study</a></li></ul><h2>Reference</h2><ul><li><a href="command-reference">Commands</a></li><li><a href="scoring">Scoring</a></li><li><a href="architecture">Architecture</a></li><li><a href="privacy">Privacy</a></li><li><a href="faq">FAQ</a></li></ul></details></nav><main id="content">
 
 
 
@@ -49,7 +49,7 @@
 
 <h2 id="agents">Coding agents</h2>
 <p>Any agent that can run a command can use Krypton. Add the rules from <a href="docs#agent">Getting started</a> to <code>CLAUDE.md</code>, <code>AGENTS.md</code> or your tool's rules file. Use <code>--json</code> if a hook needs structured output.</p>
-<div class="glance"><div><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7 9 3 3-3 3M13 15h4"/></svg><b>Coding agents</b><span>A few lines in your rules file.</span></div><div><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4 1.3-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6.2 0C6.6 2.8 5.6 3.1 5.6 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4.2 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg><b>Push check</b><span>Every git push scored on your machine first.</span></div><div><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg><b>Docker</b><span>One image; nothing else to install.</span></div></div>
+<div class="glance"><div><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7 9 3 3-3 3M13 15h4"/></svg><b>Coding agents</b><span>A few lines in your rules file.</span></div><div><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4 1.3-4-2-6-2.5M15 21v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6.2 0C6.6 2.8 5.6 3.1 5.6 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4.2 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg><b>Push check</b><span>Every git push scored on your machine first.</span></div><div><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg><b>Pull requests</b><span>The same rule as a GitHub check.</span></div></div>
 
 
 
@@ -75,27 +75,44 @@
 
 
 
-<h2 id="ci">Pre-commit and CI</h2>
-<pre><code>krypton scan . --base origin/main || { echo "Krypton: structure check failed"; exit 1; }</code></pre>
-<p>The same check in a CI job, if you want one. It runs entirely inside the runner: build the image from a clone of Krypton (cache it, or keep a built <code>krypton</code> in your own image) and scan.</p>
+<h2 id="ci">The pull request gate</h2>
+<p>The rule your push check uses, on every pull request, as a GitHub check that passes or fails. It runs on GitHub's machine: Krypton is built there from the version you pin and scores the pull request against its base. No account, no secret, nothing sent to Krypton. <code>krypton setup</code> writes the workflow for you with your rule (answer yes to <i>Check pull requests on GitHub too?</i>, or run <code>krypton setup --workflow on</code>), then commit and push it. Running setup again with another rule rewrites it; a workflow of your own is never touched. Or write <code>.github/workflows/krypton.yml</code> yourself:</p>
 <pre><code>name: Krypton
 on: pull_request
+permissions:
+  contents: read
+  pull-requests: write          # only for the comment; leave it out with comment: "false"
 jobs:
-  structure:
+  krypton:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
-      - run: git clone --depth 1 https://github.com/pinklamb/Krypton.git /tmp/krypton && docker build -t krypton /tmp/krypton/client
-      - run: docker run --rm -v "$PWD:/repo" krypton scan . --base origin/${{ github.base_ref }}</code></pre>
-<p>On your own machine, the push check that <code>krypton setup</code> installs does the same before every <code>git push</code>. See <a href="review#push">Review and setup</a>.</p>
+        with:
+          fetch-depth: 0        # the gate needs the base commit
+      - uses: pinklamb/Krypton@v2
+        with:
+          fail-on-worse: "true" # fail when the pull request lowers purity
+          # target: "70"        # and/or: the files it changes must reach 70
+          # comment: "false"    # no pull request comment, only the run summary</code></pre>
+<ul><li><b>The check</b> passes or fails with one line, such as <code>Purity ▼ 74% → 70% (−4) · 2 functions worse</code>. Make it required in your branch protection to block merging.</li>
+<li><b>The scorecard</b>, with each function that got worse (how many times over the limit before and now) and any new <code>krypton: ignore</code> waivers, goes to the run summary and to one comment on the pull request, edited on every push instead of adding another. A pull request from a fork gets a read-only token, so there it is only in the run summary.</li>
+<li><b>With neither rule</b> (<code>fail-on-worse: "false"</code> and no target) it only reports.</li>
+<li><b>If Krypton cannot score</b> the pull request (a file that will not parse, a base commit the checkout lacks), the check fails with Krypton's own reason, marked as not about your code.</li>
+<li><b>Speed:</b> the first run builds Krypton (a few minutes); later runs reuse the build from the cache.</li></ul>
+<p>Anywhere else, run the same check yourself: <code>krypton gate --base origin/main --fail-on-worse true --markdown scorecard.md</code> scores the commit you have checked out against the base and exits <code>1</code> when the rule is broken. <code>krypton scan . --base origin/main</code> is the simpler form: only the changed lines, exit <code>1</code> when they fail. On your own machine, the push check that <code>krypton setup</code> installs does the same before every <code>git push</code>; see <a href="review#push">Review and setup</a>.</p>
 
-<h2 id="docker">Docker</h2>
-<p>Krypton runs from an image you build once from your clone of the repository:</p>
-<pre><code>git clone https://github.com/pinklamb/Krypton.git ~/Krypton
-docker build -t krypton ~/Krypton/client
-docker run --rm -v "$PWD:/repo" krypton scan .</code></pre>
-<p>Your project is mounted at <code>/repo</code>. The image has git in it, so <code>--base</code>, <code>order</code> and <code>--log</code> work on your repository's history. For everyday use, the <code>krypton</code> command the installer puts on your PATH (<a href="docs#start">Get started</a>) wraps this command, and <code>krypton update</code> pulls the newest code into your clone and rebuilds the image.</p>
+<h2 id="manual">Install by hand</h2>
+<p>The installers (<a href="docs#start">Get started</a>) download one file from the <a href="https://github.com/pinklamb/Krypton/releases">latest release</a> and check it against the release's <code>SHA256SUMS</code>. To do the same yourself, download the file for your computer, check it, and put it on your PATH as <code>krypton</code> (<code>krypton.exe</code> on Windows):</p>
+<div class="scroll"><table>
+<tr><th>Computer</th><th>Release file</th></tr>
+<tr><td>macOS, Apple silicon</td><td><code>krypton-macos-arm64</code></td></tr>
+<tr><td>macOS, Intel</td><td><code>krypton-macos-x64</code></td></tr>
+<tr><td>Linux or WSL, x64</td><td><code>krypton-linux-x64</code> (static: any distribution)</td></tr>
+<tr><td>Linux, ARM</td><td><code>krypton-linux-arm64</code></td></tr>
+<tr><td>Windows (x64, and Windows on ARM)</td><td><code>krypton-windows-x64.exe</code></td></tr>
+</table></div>
+<p>On macOS, a file downloaded with a browser is quarantined: run <code>xattr -d com.apple.quarantine krypton</code> once (the installer downloads with <code>curl</code>, which does not quarantine). To build it from source instead, with <a href="https://rustup.rs">Rust</a> installed: <code>sh install.sh --from-source</code>, or <code>cargo build --release --locked</code> in <code>client/</code> of a clone.</p>
+<p>Krypton used to run inside a Docker image; it no longer needs Docker. If you installed it that way, run the installer again, then remove the old image with <code>docker rmi krypton</code>.</p>
 
 <h2 id="local">On your computer</h2>
 <p>Two pages open in your browser. Both run on your machine, and neither is hosted anywhere.</p>

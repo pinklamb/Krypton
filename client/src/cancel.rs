@@ -1,7 +1,7 @@
 //! Cancelling a wait with Ctrl+C or Esc: the GitHub login wait and the settings page.
 //!
-//! Normally Ctrl+C asks the operating system to stop a program. Inside Docker, Krypton is the container's first process, and the system
-//! never stops a first process that way, so a wait could not be cancelled. Instead of asking the system, Krypton reads the keys itself:
+//! Normally Ctrl+C asks the operating system to stop a program, which would skip the page's own clean-up, and a process that runs first in
+//! a container is never stopped that way at all. So instead of asking the system, Krypton reads the keys itself:
 //! while it waits, it puts the terminal in raw mode (each key arrives as it is pressed, Ctrl+C included, instead of being turned into a
 //! signal) and watches for Ctrl+C or Esc in one simple loop.
 //!
@@ -10,7 +10,7 @@
 //! away when its owner's scope ends, however it ends: the wait finishing, a `?` returning an error early, or a cancel. So no path can
 //! forget to clean up.
 //!
-//! When nobody can press a key (CI, a pipe, `docker run` without `-it`), nothing changes: the wait is a plain sleep.
+//! When nobody can press a key (CI, a pipe), nothing changes: the wait is a plain sleep.
 
 use std::io::IsTerminal;
 use std::thread;

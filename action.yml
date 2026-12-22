@@ -1,0 +1,127 @@
+name: Krypton gate
+description: Score a pull request's code against its base on the CI machine and fail the check when it breaks your rule. No account, no server, nothing uploaded.
+author: Krypton
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  fail-on-worse:
+    description: Fail the check when the pull request lowers the purity score ("true" or "false").
+    default: "true"
+  target:
+    description: Fail the check when the files the pull request changed score below this purity (0-100). The rest of the codebase is never judged. Empty turns this rule off.
+    required: false
+    default: ""
+  comment:
+    description: 'Keep one Krypton comment on the pull request with the scorecard, edited on every push instead of adding another ("true" or "false"). Needs the pull-requests: write permission.'
+    default: "true"
+  base:
+    description: The commit to compare with. Empty means the pull request's base commit.
+    required: false
+    default: ""
+
+outputs:
+  line:
+    description: The gate line, for example "Purity ▼ 74% → 70% (−4) · 2 functions worse".
+    value: ${{ steps.gate.outputs.line }}
+  result:
+    description: passed, failed, or error (the code could not be scored).
+    value: ${{ steps.gate.outputs.result }}
+
+# Needs a checkout with history first:  - uses: actions/checkout@v4 / with: { fetch-depth: 0 }
+# and the permissions:  contents: read, pull-requests: write (only for the comment).
+runs:
+  using: composite
+  steps:
+    - name: Restore the Krypton build
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ${{ github.action_path }}/client/target
+        key: krypton-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/client/Cargo.lock', github.action_path)) }}-${{ hashFiles(format('{0}/client/src/**', github.action_path), format('{0}/client/engine/src/**', github.action_path)) }}
+        restore-keys: |
+          krypton-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/client/Cargo.lock', github.action_path)) }}-
+
+    - name: Build Krypton
+      shell: bash
+      run: |
+        set -e
+        cargo build --release --locked --quiet --manifest-path "${{ github.action_path }}/client/Cargo.toml"
+        echo "KRYPTON=${{ github.action_path }}/client/target/release/krypton" >> "$GITHUB_ENV"
+        echo "KRYPTON_HOME=$RUNNER_TEMP/krypton-home" >> "$GITHUB_ENV"
+        echo "KRYPTON_NO_UPDATE_CHECK=1" >> "$GITHUB_ENV"
+
+    - name: Score the pull request against its base
+      id: gate
+      shell: bash
+      env:
+        BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
+        FAIL_ON_WORSE: ${{ inputs.fail-on-worse }}
+        TARGET: ${{ inputs.target }}
+      run: |
+        # This step never fails, so the summary and the comment are always written; the last step sets pass or fail.
+        card="$RUNNER_TEMP/krypton-scorecard.md"
+        if [ -z "$BASE" ]; then
+          echo "::notice::Krypton gate: not a pull request and no base given, so there is nothing to compare."
+          echo "result=skipped" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        code=0
+        "$KRYPTON" gate --base "$BASE" --fail-on-worse "$FAIL_ON_WORSE" --target "$TARGET" --markdown "$card" \
+          > "$RUNNER_TEMP/krypton-out.txt" 2> "$RUNNER_TEMP/krypton-err.txt" || code=$?
+        cat "$RUNNER_TEMP/krypton-out.txt"
+        cat "$RUNNER_TEMP/krypton-err.txt" >&2
+        case "$code" in
+          0) result=passed ;;
+          1) result=failed ;;
+          *) result=error
+             {
+               echo "<!-- krypton-gate -->"
+               echo "### Krypton gate: ⚠️ could not score (exit $code)"
+               echo
+               echo "This is about Krypton, not your code. What it said:"
+               echo
+               echo '```'
+               tail -n 20 "$RUNNER_TEMP/krypton-err.txt"
+               echo '```'
+             } > "$card" ;;
+        esac
+        echo "result=$result" >> "$GITHUB_OUTPUT"
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+        echo "line=$(head -n 1 "$RUNNER_TEMP/krypton-out.txt")" >> "$GITHUB_OUTPUT"
+        printf '\n<sub>Krypton gate for %s against %s.</sub>\n' "$(git rev-parse --short HEAD)" "${BASE:0:7}" >> "$card"
+        cat "$card" >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Keep the Krypton comment up to date
+      if: inputs.comment == 'true' && github.event_name == 'pull_request' && steps.gate.outputs.result != 'skipped'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+      run: |
+        card="$RUNNER_TEMP/krypton-scorecard.md"
+        id="$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.body | contains("<!-- krypton-gate -->")) | .id' | head -n 1)" || id=""
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$card" > /dev/null \
+            || echo "::warning::Krypton could not edit its comment (a pull request from a fork has a read-only token); the scorecard is in the run summary."
+        else
+          gh api -X POST "repos/$REPO/issues/$PR/comments" -F "body=@$card" > /dev/null \
+            || echo "::warning::Krypton could not comment (a pull request from a fork has a read-only token, or pull-requests: write is missing); the scorecard is in the run summary."
+        fi
+
+    - name: Set the gate
+      shell: bash
+      env:
+        RESULT: ${{ steps.gate.outputs.result }}
+        CODE: ${{ steps.gate.outputs.code }}
+        LINE: ${{ steps.gate.outputs.line }}
+      run: |
+        case "$RESULT" in
+          failed) echo "::error title=Krypton gate::$LINE"; exit 1 ;;
+          error) echo "::error title=Krypton gate::Krypton could not score this pull request (exit $CODE); see the step above."; exit "$CODE" ;;
+          *) echo "Krypton gate: ${LINE:-skipped}" ;;
+        esac

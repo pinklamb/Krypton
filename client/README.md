@@ -28,20 +28,21 @@ krypton update                               pull the newest Krypton into your c
 | `src/scoring.rs` | hands a request to the engine and gets its answer, in this process |
 | `engine/` | the scoring engine: measures, ratings, flags, purity, hints, file ordering ([SCORING.md](../SCORING.md)) |
 | `src/scan_command.rs`, `src/setup_command.rs`, `src/prepush_command.rs`, `src/gate.rs`, `src/hook.rs` | scanning, setup, and the pre-push check with its rule |
+| `src/gate_command.rs` | `krypton gate`: the same check for a pull request in CI, with its scorecard (used by `action.yml`) |
+| `src/update.rs` | the once-a-day update check, and `krypton update`: download, check against `SHA256SUMS`, replace |
 | `src/review_command.rs`, `src/restore_command.rs`, `src/runlog.rs`, `src/attempts.rs` | the run log and putting a run back |
 | `src/order_command.rs`, `src/tokens.rs`, `src/impact_command.rs`, `src/callgraph/` | file ordering, token counting, and the call graph |
 | `tests/`, `engine/tests/` | the tree format against known values, and the engine against damaged input |
-| `Dockerfile` | builds `krypton` as a local image (git included, for `--base`, `order` and `--log`) |
 | `quality.sh` | formatting, strict clippy, documentation and tests, all in Docker |
 
 ## Building
 
-Builds run in Docker like everything else here (no Rust on the host):
+Releases are built by `.github/workflows/release.yml` for each computer (static on Linux) and installed by `install.sh` / `install.ps1`.
+To build it yourself:
 
 ```
-docker build -t krypton .                       # the client as a local image (Dockerfile in this folder)
-docker run --rm -v "$PWD:/repo" krypton scan .      # run it on the repository in the current folder
-sh quality.sh                                   # fmt, clippy -D warnings, docs, tests
+cargo build --release --locked                  # target/release/krypton (needs Rust: https://rustup.rs)
+sh quality.sh                                   # fmt, clippy -D warnings, docs, tests (in Docker, so no Rust is needed for this one)
 ```
 
 There is no fallback anywhere: a file that cannot be read, parsed or scored is an error with a reason and a non-zero exit code.

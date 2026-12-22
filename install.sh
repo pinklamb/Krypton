@@ -2,21 +2,22 @@
 # Install Krypton on macOS, Linux, WSL or Git Bash on Windows (Windows PowerShell or cmd: use install.ps1).
 #
 #   curl -fsSL https://raw.githubusercontent.com/pinklamb/Krypton/main/install.sh | sh
-#   sh install.sh                     (from a clone: installs that clone)
 #   sh install.sh --no-modify-path    (do not touch your shell's startup file)
+#   sh install.sh --from-source       (build it with Rust's cargo instead of downloading; from a clone, builds that clone)
 #
-# It needs git and Docker, and does four things: clones Krypton (or updates the clone), builds the krypton image, writes a small
-# `krypton` command into your bin folder, and, only if that folder is not on your PATH yet, adds one line to your shell's startup file.
-# Run it again any time to update. Settings: KRYPTON_SRC (where the clone lives, default ~/Krypton), KRYPTON_IMAGE (default krypton),
-# KRYPTON_BIN_DIR (where the command goes).
+# It downloads the krypton program for this computer from the latest GitHub release, checks it against the release's SHA256SUMS, puts it in
+# your bin folder, and, only if that folder is not on your PATH yet, adds one line to your shell's startup file. Nothing else is needed:
+# no Docker, no Rust. Run it again, or `krypton update`, to update. Settings: KRYPTON_VERSION (a release such as 2.3.0; default the latest),
+# KRYPTON_BIN_DIR (where the program goes), KRYPTON_DOWNLOAD_URL (a mirror holding the release files and SHA256SUMS).
 set -eu
 
-REPO_URL="https://github.com/pinklamb/Krypton.git"
-IMAGE="${KRYPTON_IMAGE:-krypton}"
+REPO="pinklamb/Krypton"
 MODIFY_PATH=yes
+FROM_SOURCE=no
 for arg in "$@"; do
   case "$arg" in
     --no-modify-path) MODIFY_PATH=no ;;
+    --from-source) FROM_SOURCE=yes ;;
     -h|--help) sed -n '2,12p' "$0" 2>/dev/null | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "install.sh: unknown option $arg (try --help)" >&2; exit 2 ;;
   esac
@@ -25,58 +26,28 @@ done
 say() { printf '%s\n' "$*"; }
 fail() { printf 'krypton install: %s\n' "$*" >&2; exit "${2:-1}"; }
 
-# ---- which system
+# ---- which computer
 case "$(uname -s)" in
   Darwin) SYSTEM=macos ;;
   Linux) if grep -qi microsoft /proc/version 2>/dev/null; then SYSTEM=wsl; else SYSTEM=linux; fi ;;
   MINGW*|MSYS*|CYGWIN*) SYSTEM=gitbash ;;
   *) fail "this system ($(uname -s)) is not supported; Krypton runs on macOS, Linux, WSL and Windows" ;;
 esac
+case "$(uname -m)" in
+  x86_64|amd64) ARCH=x64 ;;
+  arm64|aarch64) ARCH=arm64 ;;
+  *) ARCH="$(uname -m)" ;;
+esac
+case "$SYSTEM-$ARCH" in
+  macos-x64|macos-arm64) ASSET="krypton-macos-$ARCH" ;;
+  linux-x64|linux-arm64|wsl-x64|wsl-arm64) ASSET="krypton-linux-$ARCH" ;;
+  gitbash-x64) ASSET="krypton-windows-x64.exe" ;;
+  *) ASSET="" ;;
+esac
+EXE=krypton
+[ "$SYSTEM" = gitbash ] && EXE=krypton.exe
 
-docker_help() {
-  case "$SYSTEM" in
-    macos) say "Install Docker Desktop: https://docs.docker.com/desktop/setup/install/mac-install/" ;;
-    linux) say "Install Docker Engine: https://docs.docker.com/engine/install/ (then: sudo usermod -aG docker \$USER, and log out and in)" ;;
-    wsl) say "Install Docker Desktop on Windows and turn on WSL integration for this distribution (Settings > Resources > WSL integration)" ;;
-    gitbash) say "Install Docker Desktop: https://docs.docker.com/desktop/setup/install/windows-install/" ;;
-  esac
-}
-
-# ---- what it needs
-command -v git >/dev/null 2>&1 || fail "git is not installed. Install it (https://git-scm.com/downloads), then run this again." 11
-if ! command -v docker >/dev/null 2>&1; then
-  docker_help >&2
-  fail "Docker is not installed; run this again once it is." 11
-fi
-if ! out=$(docker info 2>&1); then
-  case "$out" in
-    *"permission denied"*) fail "Docker is installed but you may not use it yet. Run: sudo usermod -aG docker \$USER, log out and back in, then run this again." 11 ;;
-    *) fail "Docker is not running. Start Docker Desktop (or: sudo systemctl start docker), then run this again." 11 ;;
-  esac
-fi
-
-# ---- the code: this clone, KRYPTON_SRC, or a fresh clone in ~/Krypton
-here=$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)
-if [ -z "${KRYPTON_SRC:-}" ] && [ -n "$here" ] && [ -f "$here/client/Cargo.toml" ]; then
-  SRC="$here"
-else
-  SRC="${KRYPTON_SRC:-$HOME/Krypton}"
-fi
-if [ -d "$SRC/.git" ]; then
-  say "Updating Krypton in $SRC"
-  git -C "$SRC" pull --ff-only || fail "could not update $SRC (local changes, or no internet?). Fix that, then run this again." 12
-elif [ -e "$SRC" ]; then
-  fail "$SRC exists but is not a Krypton clone. Move it, or set KRYPTON_SRC to another folder." 12
-else
-  say "Downloading Krypton into $SRC"
-  git clone --depth 1 "$REPO_URL" "$SRC" || fail "could not clone $REPO_URL. Check your internet connection, then run this again." 12
-fi
-
-# ---- the image
-say "Building the $IMAGE image (the first build takes a few minutes)"
-docker build -t "$IMAGE" "$SRC/client" || fail "could not build the image. Check that Docker is running and has a few GB of disk space, then run this again." 12
-
-# ---- the command
+# ---- where it goes
 if [ -n "${KRYPTON_BIN_DIR:-}" ]; then
   BIN="$KRYPTON_BIN_DIR"
 elif [ "$SYSTEM" = gitbash ]; then
@@ -85,29 +56,61 @@ else
   BIN="$HOME/.local/bin"
 fi
 mkdir -p "$BIN"
-cat > "$BIN/krypton" <<EOF
-#!/bin/sh
-# The krypton command, written by Krypton's install.sh. Run install.sh again (or krypton update) to update.
-image="\${KRYPTON_IMAGE:-$IMAGE}" src="\${KRYPTON_SRC:-$SRC}" here="\$PWD"
-command -v docker >/dev/null 2>&1 || { echo "krypton: Docker is not installed. Install it (https://docs.docker.com/get-docker/), then run this again." >&2; exit 11; }
-if [ "\${1:-}" = update ]; then
-  git -C "\$src" pull --ff-only || { echo "krypton: could not update the code in \$src. Check your internet connection, then run krypton update again." >&2; exit 12; }
-  docker build -t "\$image" "\$src/client" || { echo "krypton: could not build the image from \$src/client. Check that Docker is running and has disk space, then run krypton update again." >&2; exit 12; }
-  echo "Krypton is up to date."; exit 0
+TMP="$(mktemp -d 2>/dev/null || mktemp -d -t krypton)"
+trap 'rm -rf "$TMP"' EXIT INT TERM
+
+fetch() { # url file
+  if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 2 -o "$2" "$1"
+  elif command -v wget >/dev/null 2>&1; then wget -q -O "$2" "$1"
+  else fail "neither curl nor wget is installed; install one, then run this again." 11
+  fi
+}
+
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
+  elif command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1
+  else fail "cannot check the download: neither sha256sum nor shasum is installed." 11
+  fi
+}
+
+if [ "$FROM_SOURCE" = yes ]; then
+  # ---- build with cargo: this clone, or the latest code from GitHub
+  command -v cargo >/dev/null 2>&1 || fail "--from-source needs Rust's cargo (https://rustup.rs). Or leave out --from-source to download the program." 11
+  here=$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)
+  if [ -n "$here" ] && [ -f "$here/client/Cargo.toml" ]; then
+    SRC="$here/client"
+  else
+    command -v git >/dev/null 2>&1 || fail "--from-source needs git to download the code." 11
+    git clone --depth 1 "https://github.com/$REPO.git" "$TMP/src" || fail "could not download the code. Check your internet connection, then run this again." 12
+    SRC="$TMP/src/client"
+  fi
+  say "Building Krypton from $SRC (a few minutes the first time)"
+  cargo build --release --locked --manifest-path "$SRC/Cargo.toml" --target-dir "$TMP/target" || fail "the build failed; see the messages above." 12
+  cp "$TMP/target/release/$EXE" "$TMP/$EXE"
+else
+  # ---- download the release
+  [ -n "$ASSET" ] || fail "no ready-made Krypton is built for $SYSTEM on $(uname -m). Install Rust (https://rustup.rs) and run: sh install.sh --from-source" 11
+  if [ -n "${KRYPTON_DOWNLOAD_URL:-}" ]; then
+    BASE="${KRYPTON_DOWNLOAD_URL%/}"
+  elif [ -n "${KRYPTON_VERSION:-}" ]; then
+    BASE="https://github.com/$REPO/releases/download/v${KRYPTON_VERSION#v}"
+  else
+    BASE="https://github.com/$REPO/releases/latest/download"
+  fi
+  say "Downloading $ASSET"
+  fetch "$BASE/$ASSET" "$TMP/$EXE" || fail "could not download $BASE/$ASSET. Check your internet connection (or that the release exists), then run this again." 12
+  fetch "$BASE/SHA256SUMS" "$TMP/SHA256SUMS" || fail "could not download SHA256SUMS from $BASE, so the program cannot be checked. Nothing was installed." 12
+  expected="$(awk -v name="$ASSET" '{ file=$2; sub(/^\*/, "", file); if (file == name) print $1 }' "$TMP/SHA256SUMS")"
+  [ -n "$expected" ] || fail "SHA256SUMS does not list $ASSET. Nothing was installed." 12
+  [ "$(sha256 "$TMP/$EXE")" = "$expected" ] || fail "the download does not match its checksum. Nothing was installed; run this again." 12
 fi
-command -v cygpath >/dev/null 2>&1 && here="\$(cygpath -w "\$PWD")"
-tty=""; [ -t 0 ] && [ -t 1 ] && tty="-it"
-port=""; { [ \$# -eq 0 ] || [ "\$1" = setup ]; } && port="-p 127.0.0.1:7777:7777"
-MSYS_NO_PATHCONV=1 docker run --rm --pull never \$tty \$port -v krypton-home:/krypton-home -v "\$here:/repo" "\$image" "\$@"
-status=\$?
-if [ "\$status" -eq 125 ]; then
-  docker info >/dev/null 2>&1 || { echo "krypton: Docker is not running. Start it, then run this again." >&2; exit 11; }
-  echo "krypton: the \$image image is not built yet. Run: krypton update" >&2; exit 12
-fi
-[ "\$status" -eq 75 ] && exec "\$0" update
-exit "\$status"
-EOF
-chmod +x "$BIN/krypton"
+chmod +x "$TMP/$EXE"
+"$TMP/$EXE" --version >/dev/null 2>&1 || fail "the program does not start on this computer. Try: sh install.sh --from-source" 12
+# Windows will not overwrite a running program, but lets it be renamed
+[ "$SYSTEM" = gitbash ] && [ -f "$BIN/$EXE" ] && mv -f "$BIN/$EXE" "$BIN/krypton.old.exe" 2>/dev/null || true
+mv -f "$TMP/$EXE" "$BIN/$EXE"
+# an older install's Docker helper of the same name is replaced above; on Git Bash it was the extensionless file
+[ "$SYSTEM" = gitbash ] && [ -f "$BIN/krypton" ] && grep -q "docker run" "$BIN/krypton" 2>/dev/null && rm -f "$BIN/krypton"
 
 # ---- PATH
 case ":$PATH:" in
@@ -126,10 +129,11 @@ if [ "$on_path" = no ]; then
     say "Added $BIN to your PATH in $rc. Open a new terminal (or run: . $rc) before the first krypton."
   else
     say "Add $BIN to your PATH to use krypton, for example:  $line"
-    [ "${SHELL:-}" != "${SHELL%fish}" ] && say "(fish: fish_add_path $BIN)"
+    case "${SHELL:-}" in *fish) say "(fish: fish_add_path $BIN)" ;; esac
   fi
 fi
 
 say ""
-say "Krypton is installed ($SYSTEM): $BIN/krypton"
+say "$("$BIN/$EXE" --version) is installed: $BIN/$EXE"
+command -v docker >/dev/null 2>&1 && docker image inspect krypton >/dev/null 2>&1 && say "Krypton no longer uses Docker; you can remove the old image with: docker rmi krypton"
 say "Next, in your project:  cd your-project && krypton"

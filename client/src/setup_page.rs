@@ -1,7 +1,6 @@
 //! The settings page of `krypton setup --page`: a one-time page on this computer where a person clicks the settings instead of typing them.
 //!
-//! It is a tiny HTTP server built on the standard library. It listens on `127.0.0.1:7777` (or `KRYPTON_LISTEN`, which the Docker image sets
-//! to `0.0.0.0:7777` so a port published as `-p 127.0.0.1:7777:7777` reaches it), serves one page at a secret link, and stops as soon as
+//! It is a tiny HTTP server built on the standard library. It listens on `127.0.0.1:7777` (or `KRYPTON_LISTEN`), serves one page at a secret link, and stops as soon as
 //! the settings are saved.
 //!
 //! Any web page open in the browser can send requests to this computer, so the page guards itself:
@@ -162,7 +161,7 @@ fn read_headers(reader: &mut impl BufRead, request: &mut Request) -> Result<usiz
     }
 }
 
-/// The four settings from a submitted form (`target=70&runs=3&mode=manual&gate=worse`), or what is wrong with it.
+/// The settings from a submitted form (`target=70&runs=3&mode=manual&gate=worse&hook=on&workflow=on`), or what is wrong with it.
 pub fn parse_form(body: &str, baseline: Option<i64>) -> Result<Settings, String> {
     let field = |key: &str| body.split('&').filter_map(|pair| pair.split_once('=')).find(|(name, _)| *name == key).map(|(_, value)| value.trim().to_string());
     let target = field("target").as_deref().and_then(parse_target).ok_or("The target is a whole number from 0 to 90 (no code scores above 90).")?;
@@ -170,7 +169,8 @@ pub fn parse_form(body: &str, baseline: Option<i64>) -> Result<Settings, String>
     let mode = field("mode").as_deref().and_then(Mode::parse).ok_or("Choose Ask me or Auto.")?;
     let gate = field("gate").as_deref().and_then(Gate::parse_answer).ok_or("Choose the rule each change should meet.")?;
     let hook = field("hook").as_deref().and_then(crate::setup_command::parse_yes_no).ok_or("Choose whether to check each push on this computer.")?;
-    Ok(Settings { mode, target, max_runs, baseline, gate, hook })
+    let workflow = field("workflow").as_deref().and_then(crate::setup_command::parse_yes_no).ok_or("Choose whether to check pull requests on GitHub.")?;
+    Ok(Settings { mode, target, max_runs, baseline, gate, hook, workflow })
 }
 
 fn respond(stream: &TcpStream, status: &str, html: &str) {
@@ -218,8 +218,8 @@ pub fn choose(listen: &str, current: &Settings, theme: Theme) -> Result<Settings
     }
 }
 
-/// Say so when the page listens where other computers could reach it. Inside the Docker image it must listen on every interface (a
-/// container's own loopback cannot be published); there `-p 127.0.0.1:7777:7777` keeps it on this computer, so nothing is said.
+/// Say so when the page listens where other computers could reach it (only when `KRYPTON_LISTEN` asks for that; inside a container it
+/// must listen on every interface, and publishing the port as `-p 127.0.0.1:7777:7777` keeps it on this computer).
 fn warn_if_open(address: std::net::SocketAddr) {
     if !address.ip().is_loopback() && !std::path::Path::new("/.dockerenv").exists() {
         eprintln!("note: the settings page listens on {address}, which other computers on your network can reach; its link's secret still guards it");
@@ -383,6 +383,7 @@ fn page(current: &Settings, problem: Option<&str>, theme: Theme) -> String {
         .map(|(gate, text)| choice("gate", gate.name(), text, *gate == current.gate || (*gate == Gate::Worse && current.gate == Gate::Off)))
         .collect();
     let hooks = choice("hook", "on", "Check it", current.hook) + &choice("hook", "off", "Don't", !current.hook);
+    let workflows = choice("workflow", "on", "Check them", current.workflow) + &choice("workflow", "off", "Don't", !current.workflow);
     format!(
         "{head}
 <body><main><h1>{mark}<span>Kr<small>ypton</small> setup</span></h1>{today}{error}<form method=post class=card>
@@ -391,6 +392,7 @@ fn page(current: &Settings, problem: Option<&str>, theme: Theme) -> String {
 <fieldset><legend>When the agent is still stuck</legend>{modes}<p class=hint>Ask me: your agent builds a review page for the current ticket, styled by themes.md, and you decide before anything goes to GitHub. Auto: Krypton keeps the best run and the agent carries on.</p></fieldset>
 <fieldset><legend>The rule each change must meet</legend>{gates}<p class=hint>Never worse: a change fails only if it lowers the purity score. Target: the files a change touches must reach your target; old code is never judged.</p></fieldset>
 <fieldset><legend>Before each git push on this computer</legend>{hooks}<p class=hint>Installs a git pre-push hook: every push is scored first with that rule, on this computer, and a push that breaks it is stopped. git push --no-verify skips it once. A pre-push hook of your own is never overwritten.</p></fieldset>
+<fieldset><legend>Pull requests on GitHub</legend>{workflows}<p class=hint>Writes .github/workflows/krypton.yml: every pull request is scored against its base on GitHub's machine with that rule, and the check fails when it breaks it. Commit and push the file to turn it on. A workflow of your own is never overwritten.</p></fieldset>
 <button type=submit>Save settings</button></form></main></body></html>",
         target = current.target,
         head = head(theme),
@@ -415,8 +417,12 @@ mod tests {
     // A submitted form becomes the settings, and a wrong one says what is wrong.
     #[test]
     fn test_parse_form() {
-        let settings = parse_form("target=72&runs=4&mode=auto&gate=target&hook=on", Some(28)).unwrap();
-        assert_eq!(settings, Settings { mode: Mode::Auto, target: 72, max_runs: 4, baseline: Some(28), gate: Gate::Target, hook: true }, "all five read");
+        let settings = parse_form("target=72&runs=4&mode=auto&gate=target&hook=on&workflow=on", Some(28)).unwrap();
+        assert_eq!(
+            settings,
+            Settings { mode: Mode::Auto, target: 72, max_runs: 4, baseline: Some(28), gate: Gate::Target, hook: true, workflow: true },
+            "all six read"
+        );
         assert!(parse_form("target=72&runs=4&mode=auto&gate=target", None).is_err(), "a missing push check answer is refused");
         assert!(parse_form("target=150&runs=4&mode=auto", None).is_err(), "a target over 100 is refused");
         assert!(parse_form("target=70&runs=3&gate=worse", None).is_err(), "a missing mode is refused");
@@ -426,7 +432,11 @@ mod tests {
     // The page starts from the current settings and shows the baseline.
     #[test]
     fn test_page() {
-        let html = page(&Settings { mode: Mode::Auto, target: 72, max_runs: 3, baseline: Some(28), gate: Gate::Worse, hook: true }, None, Theme::Cocoa);
+        let html = page(
+            &Settings { mode: Mode::Auto, target: 72, max_runs: 3, baseline: Some(28), gate: Gate::Worse, hook: true, workflow: true },
+            None,
+            Theme::Cocoa,
+        );
         assert!(html.contains("value=72 required"), "the target is filled in");
         assert!(html.contains("value=auto checked"), "the mode is chosen");
         assert!(html.contains("<b>28%</b>"), "the baseline is shown");
@@ -437,7 +447,7 @@ mod tests {
     // The blossom theme swaps the colours and adds the blossom; cocoa stays Krypton's own.
     #[test]
     fn test_page_theme() {
-        let settings = Settings { mode: Mode::Manual, target: 70, max_runs: 3, baseline: None, gate: Gate::Worse, hook: false };
+        let settings = Settings { mode: Mode::Manual, target: 70, max_runs: 3, baseline: None, gate: Gate::Worse, hook: false, workflow: false };
         let blossom = page(&settings, None, Theme::Blossom);
         assert!(blossom.contains("--bg:#fcf0f3") && blossom.contains("<svg class=mark"), "pink, with the blossom");
         let cocoa = page(&settings, None, Theme::Cocoa);
@@ -455,7 +465,7 @@ mod tests {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let _spare = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let (stream, _) = listener.accept().unwrap();
-        let settings = Settings { mode: Mode::Manual, target: 70, max_runs: 3, baseline: None, gate: Gate::Worse, hook: false };
+        let settings = Settings { mode: Mode::Manual, target: 70, max_runs: 3, baseline: None, gate: Gate::Worse, hook: false, workflow: false };
         let started = std::time::Instant::now();
         assert_eq!(answer(&stream, &mut Session::new(7777).unwrap(), &settings, Theme::Cocoa), None, "nothing saved");
         assert!(started.elapsed() < std::time::Duration::from_secs(5), "given up on after the quiet limit, not waited on forever");
@@ -500,7 +510,7 @@ mod tests {
         let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         client.write_all(raw.as_bytes()).unwrap();
         let (server, _) = listener.accept().unwrap();
-        let settings = Settings { mode: Mode::Manual, target: 70, max_runs: 3, baseline: None, gate: Gate::Worse, hook: false };
+        let settings = Settings { mode: Mode::Manual, target: 70, max_runs: 3, baseline: None, gate: Gate::Worse, hook: false, workflow: false };
         let saved = answer(&server, session, &settings, Theme::Cocoa);
         drop(server);
         let mut text = String::new();
@@ -535,7 +545,7 @@ mod tests {
     #[test]
     fn test_save_origin() {
         let (mut session, cookie) = signed_in();
-        let form = "target=72&runs=4&mode=auto&gate=target&hook=on";
+        let form = "target=72&runs=4&mode=auto&gate=target&hook=on&workflow=on";
         let post = |origin: &str| format!("POST / HTTP/1.1\r\nHost: localhost:7777\r\n{cookie}{origin}Content-Length: {}\r\n\r\n{form}", form.len());
         for (origin, why) in [("Origin: https://evil.com\r\n", "foreign origin"), ("", "no origin or referer")] {
             let (text, saved) = ask(&mut session, &post(origin));

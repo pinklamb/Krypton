@@ -1,4 +1,4 @@
-//! `krypton setup [REPO] [--page [--theme cocoa|blossom]] [--mode manual|auto] [--target N] [--runs N] [--gate worse|target] [--hook on|off] [--no-map]`: set up Krypton for one
+//! `krypton setup [REPO] [--page [--theme cocoa|blossom]] [--mode manual|auto] [--target N] [--runs N] [--gate worse|target] [--hook on|off] [--workflow on|off] [--no-map]`: set up Krypton for one
 //! repository, once.
 //!
 //! 1. It maps the whole codebase (an ordinary scan) and shows its purity today: the baseline.
@@ -12,12 +12,14 @@
 //!    target (the files a change touches must reach the target).
 //! 6. It asks whether to **check each push on this computer** first: a git pre-push hook (see `hook.rs`) that scores the commits being
 //!    pushed with that rule and stops a push that breaks it.
+//! 7. It asks whether to **check pull requests on GitHub** too: it writes `.github/workflows/krypton.yml` (see `workflow.rs`), the pull
+//!    request gate with the same rule, to commit and push.
 //!
 //! The questions are asked in the terminal, or, with `--page` (or by answering "browser" to the first question), on a one-time local
 //! page where the settings are clicked instead (see `setup_page.rs`).
 //!
 //! The answers are kept in `.krypton/settings.json`, which git never sees; `krypton review` reads them. `krypton` with no command, in a
-//! terminal, starts here, so `docker run -it` on the image is the whole setup.
+//! terminal, starts here.
 
 use std::fs;
 use std::io::{self, BufRead, IsTerminal, Write};
@@ -28,10 +30,11 @@ use serde_json::{json, Value};
 use crate::gate::Gate;
 use crate::hook::{self, Hook};
 use crate::runlog;
+use crate::workflow::{self, Written};
 use crate::Failure;
 
 const USAGE: &str =
-    "usage: krypton setup [REPO] [--page [--listen HOST:PORT] [--theme cocoa|blossom]] [--mode manual|auto] [--target 0-90] [--runs 1-10] [--gate worse|target] [--hook on|off] [--no-map]";
+    "usage: krypton setup [REPO] [--page [--listen HOST:PORT] [--theme cocoa|blossom]] [--mode manual|auto] [--target 0-90] [--runs 1-10] [--gate worse|target] [--hook on|off] [--workflow on|off] [--no-map]";
 const SETTINGS: &str = "settings.json";
 const BASELINE: &str = "baseline.json";
 /// Used when nobody answers a question (an empty line) and no flag was given.
@@ -100,11 +103,14 @@ pub struct Settings {
     pub gate: Gate,
     /// Whether a git pre-push hook checks each push from this computer with the same rule.
     pub hook: bool,
+    /// Whether setup writes the GitHub workflow that checks each pull request with the same rule.
+    pub workflow: bool,
 }
 
 impl Settings {
     /// What review uses before setup has been run.
-    pub const DEFAULT: Self = Self { mode: Mode::Manual, target: DEFAULT_TARGET, max_runs: DEFAULT_RUNS, baseline: None, gate: Gate::Worse, hook: false };
+    pub const DEFAULT: Self =
+        Self { mode: Mode::Manual, target: DEFAULT_TARGET, max_runs: DEFAULT_RUNS, baseline: None, gate: Gate::Worse, hook: false, workflow: false };
 }
 
 fn settings_path(repo: &Path) -> PathBuf {
@@ -145,13 +151,15 @@ pub fn saved(repo: &Path) -> Result<Option<Settings>, Failure> {
         .ok_or_else(|| bad_settings(&path, "has a gate that is not off, worse or target"))?;
     // Settings saved before the push check existed have none: no hook was ever installed there.
     let hook = value.get("hook").and_then(Value::as_bool).unwrap_or(false);
-    Ok(Some(Settings { mode, target, max_runs, baseline: value.get("baseline").and_then(Value::as_i64), gate, hook }))
+    // Settings saved before setup wrote the workflow again have none.
+    let workflow = value.get("workflow").and_then(Value::as_bool).unwrap_or(false);
+    Ok(Some(Settings { mode, target, max_runs, baseline: value.get("baseline").and_then(Value::as_i64), gate, hook, workflow }))
 }
 
 fn save(repo: &Path, settings: &Settings) -> Result<PathBuf, Failure> {
     runlog::ensure_folder(repo)?;
     let path = settings_path(repo);
-    let body = json!({ "review": settings.mode.name(), "target": settings.target, "max_runs": settings.max_runs, "baseline": settings.baseline, "gate": settings.gate.name(), "hook": settings.hook });
+    let body = json!({ "review": settings.mode.name(), "target": settings.target, "max_runs": settings.max_runs, "baseline": settings.baseline, "gate": settings.gate.name(), "hook": settings.hook, "workflow": settings.workflow });
     let text = serde_json::to_string_pretty(&body).map_err(|error| Failure::Output(error.to_string()))?;
     fs::write(&path, text + "\n").map_err(|error| Failure::Log(format!("cannot write {}: {error}", path.display())))?;
     Ok(path)
@@ -333,6 +341,15 @@ rule and stops a push that breaks it (git push --no-verify skips it once).
 
 Choose 1 or 2 [1]: ";
 
+const WORKFLOW_QUESTION: &str = "
+Check pull requests on GitHub too? Krypton writes .github/workflows/krypton.yml: every pull request is scored against its base on
+GitHub's machine with that rule, and the check fails when it breaks it. Commit and push the file to turn it on.
+
+  1) Yes
+  2) No
+
+Choose 1 or 2 [1]: ";
+
 /// A yes or a no, typed or as a flag value.
 #[must_use]
 pub fn parse_yes_no(text: &str) -> Option<bool> {
@@ -365,17 +382,22 @@ fn ask_all(prompt: &mut Prompt, given: &Options, baseline: Option<i64>, suggest:
         Some(hook) => hook,
         None => prompt.ask(HOOK_QUESTION, true, parse_yes_no)?,
     };
-    Ok(Settings { mode, target, max_runs, baseline, gate, hook })
+    let workflow = match given.workflow {
+        Some(workflow) => workflow,
+        None => prompt.ask(WORKFLOW_QUESTION, true, parse_yes_no)?,
+    };
+    Ok(Settings { mode, target, max_runs, baseline, gate, hook, workflow })
 }
 
-fn next_steps(settings: &Settings, ignore: Option<&Path>, themes: Option<&Path>, hook: &Hook) -> String {
+fn next_steps(settings: &Settings, ignore: Option<&Path>, themes: Option<&Path>, hook: &Hook, written: &Written) -> String {
     let handled = if settings.mode == Mode::Auto { "automatically (best run kept)" } else { "by you, on a local review page" };
     let mut lines = vec![format!(
-        "Saved: target {} purity per ticket, {} tries before a function is stuck, stuck functions handled {handled}, rule: {}, check before each push: {}.",
+        "Saved: target {} purity per ticket, {} tries before a function is stuck, stuck functions handled {handled}, rule: {}, check before each push: {}, pull request gate: {}.",
         settings.target,
         settings.max_runs,
         gate_words(settings),
-        if settings.hook { "on" } else { "off" }
+        if settings.hook { "on" } else { "off" },
+        if settings.workflow { "on" } else { "off" }
     )];
     if let Some(path) = ignore {
         lines.push(format!("Wrote {} so test files are not scored. Edit it to change what is skipped, and commit it.", path.display()));
@@ -384,9 +406,10 @@ fn next_steps(settings: &Settings, ignore: Option<&Path>, themes: Option<&Path>,
         lines.push(format!("Wrote {} for you to style the review page.", path.display()));
     }
     lines.extend(hook_line(hook));
+    lines.extend(workflow_line(written));
     lines.push("Next: krypton scan . --log --ticket \"what you are fixing\"   (before and after each change)".to_string());
     lines.push(
-        "Change any of this with krypton setup again, krypton setup --page, or: krypton setup --mode manual|auto --target N --runs N --gate worse|target --hook on|off"
+        "Change any of this with krypton setup again, krypton setup --page, or: krypton setup --mode manual|auto --target N --runs N --gate worse|target --hook on|off --workflow on|off"
             .to_string(),
     );
     lines.push("Setup finished.".to_string());
@@ -407,6 +430,19 @@ fn hook_line(hook: &Hook) -> Option<String> {
     }
 }
 
+/// What happened to the workflow, as a line of the summary.
+fn workflow_line(written: &Written) -> Option<String> {
+    let commit = |path: &Path| format!("git add {0} && git commit -m \"Add the Krypton gate\" && git push", path.display());
+    match written {
+        Written::Wrote(path) => Some(format!("Wrote {}: commit and push it to check every pull request:  {}", path.display(), commit(path))),
+        Written::Updated(path) => Some(format!("Updated {} with the new rule: commit and push it:  {}", path.display(), commit(path))),
+        Written::Unchanged(path) => Some(format!("{} already checks pull requests with this rule.", path.display())),
+        Written::Kept(path) => Some(format!("{} is a workflow of your own, so it was left as it is.", path.display())),
+        Written::StillOn(path) => Some(format!("{} is still there and still checks pull requests; delete it and commit to turn the gate off.", path.display())),
+        Written::Off => None,
+    }
+}
+
 /// The rule as a person would say it.
 fn gate_words(settings: &Settings) -> String {
     match settings.gate {
@@ -423,6 +459,7 @@ struct Options {
     max_runs: Option<usize>,
     gate: Option<Gate>,
     hook: Option<bool>,
+    workflow: Option<bool>,
     no_map: bool,
     page: bool,
     listen: String,
@@ -445,6 +482,7 @@ fn parse_options(args: &[String]) -> Result<Options, Failure> {
             "--runs" => options.max_runs = Some(parse_runs(&value("--runs")?).ok_or_else(|| usage("--runs is a whole number from 1 to 10"))?),
             "--gate" => options.gate = Some(Gate::parse_answer(&value("--gate")?).ok_or_else(|| usage("--gate is worse or target"))?),
             "--hook" => options.hook = Some(parse_yes_no(&value("--hook")?).ok_or_else(|| usage("--hook is on or off"))?),
+            "--workflow" => options.workflow = Some(parse_yes_no(&value("--workflow")?).ok_or_else(|| usage("--workflow is on or off"))?),
             "--no-map" => options.no_map = true,
             "--page" => options.page = true,
             "--listen" => options.listen = value("--listen")?,
@@ -461,23 +499,30 @@ pub fn interactive() -> bool {
     io::stdin().is_terminal()
 }
 
-/// The settings the flags give, with the suggested target and the defaults for anything left open (never worse). `hook` is what to use
-/// when no flag names it: on when a person is choosing, off when nobody is (nothing is installed unasked).
-fn from_flags(options: &Options, baseline: Option<i64>, suggest: i64, hook: bool) -> Settings {
+/// The settings the flags give, with the suggested target and the defaults for anything left open (never worse). `chosen` is what the
+/// push check and the workflow default to when no flag names them: on when a person is choosing, off when nobody is (nothing is installed
+/// or written unasked).
+fn from_flags(options: &Options, baseline: Option<i64>, suggest: i64, chosen: bool) -> Settings {
     Settings {
         mode: options.mode.unwrap_or(Mode::Manual),
         target: options.target.unwrap_or(suggest),
         max_runs: options.max_runs.unwrap_or(DEFAULT_RUNS),
         baseline,
         gate: options.gate.unwrap_or(Gate::Worse),
-        hook: options.hook.unwrap_or(hook),
+        hook: options.hook.unwrap_or(chosen),
+        workflow: options.workflow.unwrap_or(chosen),
     }
 }
 
 /// Ask in the terminal or on the settings page, whichever the person picks; flags already given are not asked again in the terminal.
 fn choose(options: &Options, baseline: Option<i64>, suggest: i64) -> Result<Settings, Failure> {
     let mut prompt = Prompt { input: &mut io::stdin().lock(), output: &mut io::stdout().lock() };
-    let everything_given = options.mode.is_some() && options.target.is_some() && options.max_runs.is_some() && options.gate.is_some() && options.hook.is_some();
+    let everything_given = options.mode.is_some()
+        && options.target.is_some()
+        && options.max_runs.is_some()
+        && options.gate.is_some()
+        && options.hook.is_some()
+        && options.workflow.is_some();
     let page = options.page || (!everything_given && prompt.ask(WHERE_QUESTION, false, parse_where)?);
     if page {
         return crate::setup_page::choose(&options.listen, &from_flags(options, baseline, suggest, true), options.theme);
@@ -506,7 +551,7 @@ pub fn run(args: &[String]) -> Result<(), Failure> {
     let options = parse_options(args)?;
     let asking = interactive();
     if !asking && options.mode.is_none() && !options.page {
-        return Err(usage("no terminal to ask in: pass --mode manual or --mode auto, or --page for the settings page (or run the image with docker run -it)"));
+        return Err(usage("no terminal to ask in: pass --mode manual or --mode auto, or --page for the settings page"));
     }
     if asking {
         crate::loader::splash();
@@ -520,7 +565,8 @@ pub fn run(args: &[String]) -> Result<(), Failure> {
     save(&options.repo, &settings)?;
     let themes = if settings.mode == Mode::Manual { starter_themes(&options.repo)? } else { None };
     let hook = hook::write(&options.repo, settings.hook)?;
-    println!("{}", next_steps(&settings, ignore.as_deref(), themes.as_deref(), &hook));
+    let written = workflow::write(&options.repo, settings.workflow, settings.gate, settings.target)?;
+    println!("{}", next_steps(&settings, ignore.as_deref(), themes.as_deref(), &hook, &written));
     Ok(())
 }
 
@@ -543,9 +589,9 @@ mod tests {
     #[test]
     fn test_defaults() {
         assert_eq!(
-            answers("\n\n\n\n\n"),
-            Some(Settings { mode: Mode::Manual, target: 40, max_runs: 3, baseline: Some(28), gate: Gate::Worse, hook: true }),
-            "40 (28 + 10, rounded up), 3, ask me, never worse, push check on"
+            answers("\n\n\n\n\n\n"),
+            Some(Settings { mode: Mode::Manual, target: 40, max_runs: 3, baseline: Some(28), gate: Gate::Worse, hook: true, workflow: true }),
+            "40 (28 + 10, rounded up), 3, ask me, never worse, push check on, pull request gate on"
         );
     }
 
@@ -572,8 +618,8 @@ mod tests {
     #[test]
     fn test_asks_again() {
         assert_eq!(
-            answers("150\n75%\n0\n5\nmaybe\n2\nsure\n2\nperhaps\nno\n").map(|s| (s.target, s.max_runs, s.mode, s.gate, s.hook)),
-            Some((75, 5, Mode::Auto, Gate::Target, false)),
+            answers("150\n75%\n0\n5\nmaybe\n2\nsure\n2\nperhaps\nno\nlater\nyes\n").map(|s| (s.target, s.max_runs, s.mode, s.gate, s.hook, s.workflow)),
+            Some((75, 5, Mode::Auto, Gate::Target, false, true)),
             "the fitting answers count"
         );
     }
@@ -584,7 +630,8 @@ mod tests {
         let repo = std::env::temp_dir().join(format!("krypton-setup-old-{}", std::process::id()));
         std::fs::create_dir_all(repo.join(".krypton")).unwrap();
         std::fs::write(repo.join(".krypton/settings.json"), r#"{"review":"auto","target":70,"max_runs":3,"gate":"worse"}"#).unwrap();
-        assert!(!saved(&repo).unwrap().unwrap().hook, "older settings: no hook");
+        let old = saved(&repo).unwrap().unwrap();
+        assert!(!old.hook && !old.workflow, "older settings: no hook, no workflow");
         std::fs::remove_dir_all(&repo).unwrap();
         assert_eq!([parse_yes_no("1"), parse_yes_no("off"), parse_yes_no("Y"), parse_yes_no("x")], [Some(true), Some(false), Some(true), None], "yes or no");
     }
@@ -606,7 +653,7 @@ mod tests {
     fn test_saved() {
         let repo = std::env::temp_dir().join(format!("krypton-setup-{}", std::process::id()));
         std::fs::create_dir_all(&repo).unwrap();
-        let wanted = Settings { mode: Mode::Auto, target: 72, max_runs: 4, baseline: Some(28), gate: Gate::Target, hook: true };
+        let wanted = Settings { mode: Mode::Auto, target: 72, max_runs: 4, baseline: Some(28), gate: Gate::Target, hook: true, workflow: true };
         save(&repo, &wanted).unwrap();
         assert_eq!(saved(&repo).unwrap(), Some(wanted), "what was saved comes back");
         std::fs::write(repo.join("themes.md"), "mine").unwrap();

@@ -720,6 +720,9 @@ target      : changed = purity of only the files and lines the push changes   (k
 Setup suggests a target one step above the codebase's score today (rounded up to a multiple of 5, at most 90). It never suggests less
 than a target you saved before, so the bar only rises.</p>
 <p><code>git push --no-verify</code> skips the check once. A push Krypton cannot score goes ahead with a warning, so the check never traps you.</p>
+<p>The <strong>pull request gate</strong> (<code>krypton gate</code>, run by the GitHub Action) applies the same rules to a pull request against its base, on the CI
+machine, with the rules set in the workflow: never worse, the target, both, or neither (report only). Unlike the push check, a pull request
+Krypton cannot score fails the check, with Krypton's reason.</p>
 <h2 id="10-every-constant">10. Every constant</h2>
 <p>All the numbers the engine uses, in one place (<code>client/engine/src/score/settings.rs</code> and <code>rules.rs</code>):</p>
 <div class="scroll"><table>

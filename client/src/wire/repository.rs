@@ -13,7 +13,7 @@ use super::{Builder, ClientConfig, WireError};
 /// The repository's own `.gitattributes`, if it sent one, is not a source file: it only adds vendored and generated patterns.
 const ATTRIBUTES_FILE: &str = ".gitattributes";
 
-/// The config with the repository's own vendored and generated patterns added (only when it declares some). They go as `*_extra`: the server
+/// The config with the repository's own vendored and generated patterns added (only when it declares some). They go as `*_extra`: the engine
 /// adds them to its own defaults, so the client never needs to know the defaults.
 #[must_use]
 fn with_attributes(mut config: Value, attributes: &str) -> Value {

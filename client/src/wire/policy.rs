@@ -1,6 +1,6 @@
-//! What a client sends beyond the bare tree. This mirrors the server's `wire_policy.py` (published at GET /v1/capabilities).
+//! What a client sends beyond the bare tree. It matches what the engine expects (`engine/src/score/check.rs`).
 //!
-//! The server never receives source text. Every node is always sent (kind, field, position, flags), but the code in it is not:
+//! The engine never receives source text. Every node is always sent (kind, field, position, flags), but the code in it is not:
 //! an unnamed token needs no text (its kind is its text); a name is sent as a digest and put back by the client; an expression the
 //! engine only compares is sent as a digest; a match pattern or dotted name is sent as a mask that keeps one fact.
 

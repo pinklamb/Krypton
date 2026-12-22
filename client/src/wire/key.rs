@@ -2,10 +2,10 @@
 //!
 //! A plain hash of a name can be reversed by hashing guesses (`get`, `user_id`, ...) and comparing. So every name and compared expression is
 //! digested with HMAC-SHA256 under a 256-bit key that is made on the user's machine and never sent. Equal names still get equal digests inside
-//! a request, which is all the server needs to compare them; without the key nobody can test a guess.
+//! a request, which is all the engine needs to compare them; without the key nobody can test a guess.
 //!
-//! The one exception is [`PUBLIC_WORDS`]: the few framework names the server looks for by name (event listeners, task decorators, socket
-//! constructors). They keep the plain [`expression_digest`] so the server can recognise them; they are public API names, never the user's own.
+//! The one exception is [`PUBLIC_WORDS`]: the few framework names the engine looks for by name (event listeners, task decorators, socket
+//! constructors). They keep the plain [`expression_digest`] so the engine can recognise them; they are public API names, never the user's own.
 
 use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
@@ -13,7 +13,7 @@ use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 use super::digest::{expression_digest, hex};
 use super::lines::collapsed;
 
-/// The framework names the server recognises, exactly as its walk lists them. A digest of anything else is keyed.
+/// The framework names the engine recognises, exactly as its walk lists them. A digest of anything else is keyed.
 pub const PUBLIC_WORDS: [&str; 24] = [
     "on",
     "once",
@@ -40,7 +40,7 @@ pub const PUBLIC_WORDS: [&str; 24] = [
     "Consumer",
     "WebSocketApp",
 ];
-/// Recognised by the server for `x.onmessage = ...`.
+/// Recognised by the engine for `x.onmessage = ...`.
 const ONMESSAGE: &str = "onmessage";
 const BLOCK: usize = 64;
 
@@ -88,7 +88,7 @@ impl NameKey {
         hex(&self.0)
     }
 
-    /// The digest the server receives for this text: keyed, unless it is one of the [`PUBLIC_WORDS`].
+    /// The digest the engine receives for this text: keyed, unless it is one of the [`PUBLIC_WORDS`].
     #[must_use]
     pub fn digest(&self, text: &str) -> String {
         let collapsed = collapsed(text);

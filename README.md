@@ -2,7 +2,7 @@
 
 **The guardrail for coding agents.** Site and docs: https://pinklamb.github.io/Krypton/
 
-Agents are strong and fast, and every strong thing needs a check. Krypton is that check for code: it gives the code an agent writes a **purity score**, so you can see how bloated or pure it is to understand, after every change. It measures structure (decisions, nesting, bloated functions, tangled wiring) for JavaScript, TypeScript and Python. A small Rust client parses your code **on your machine** and sends only the syntax tree to a Krypton server, which scores it and sends back the review; your source never leaves your machine. It is built to sit beside a coding agent: after each change the agent runs Krypton, sees what got heavy, and splits it before the weight costs tokens and invites mistakes. Because the score is kept after every change, you can also see whether your codebase got more or less pure after you switched models, and choose by cost and by what each model does to your code. It is not a linter; run yours too.
+Agents are strong and fast, and every strong thing needs a check. Krypton is that check for code: it gives the code an agent writes a **purity score**, so you can see how bloated or pure it is to understand, after every change. It measures structure (decisions, nesting, bloated functions, tangled wiring) for JavaScript, TypeScript and Python. It runs entirely **on your machine**: a Rust program parses your code into syntax trees and scores them, with no account, no server and nothing uploaded. It is built to sit beside a coding agent: after each change the agent runs Krypton, sees what got heavy, and splits it before the weight costs tokens and invites mistakes. Because the score is kept after every change, you can also see whether your codebase got more or less pure after you switched models, and choose by cost and by what each model does to your code. It is not a linter; run yours too.
 
 You need Docker ([Docker Desktop](https://docs.docker.com/get-docker/) on macOS and Windows, Docker Engine on Linux) and git; nothing else.
 
@@ -24,8 +24,8 @@ Then, in your project:
 
 ```bash
 cd your-project
-krypton                                   # once per project: logs you in with GitHub, asks for your settings here or on a local dashboard, and can write the pull request gate
-git add .github/workflows/krypton.yml && git commit -m "Add the Krypton gate" && git push   # turns the gate on
+krypton                                   # once per project: maps the codebase, asks for your settings here or on a local dashboard,
+                                          # and can install a pre-push check that holds every git push to your rule
 ```
 
 Updates: after a scan or setup at a terminal, at most once a day, Krypton says when a new version is out and asks *Update now?*; yes runs `git pull` in your clone and rebuilds the image, and `krypton update` does the same any time.
@@ -33,25 +33,29 @@ Updates: after a scan or setup at a terminal, at most once a day, Krypton says w
 Everyday commands:
 
 ```bash
-krypton scan src --names                  # the review for a folder
+krypton scan src                          # the review for a folder
 krypton scan . --base origin/main         # only what this branch changed (exit code 1 when it fails)
-krypton order . --subdir src --model gpt-4o --post    # should this prompt's files be reordered?
-krypton wire folder/filename.py           # print exactly what would be sent for that file
+krypton order . --subdir src --model gpt-4o           # should this prompt's files be reordered?
 ```
 
-The server is a separate program that holds the scoring.
+
+## How scoring works
+
+Krypton is built on [radon](https://radon.readthedocs.io/): it counts the decisions in every function exactly the way radon does (and, for JavaScript and TypeScript, the way ESLint's `complexity` rule does). Radon stops at that count. Krypton adds **where** each decision sits (a nested `if` costs more the deeper it is), **how long** the function really is, and rules that stop the score being gamed, then rolls it all into one purity score for a scan or for just the lines a branch changed.
+
+Every formula, limit and weight is in **[SCORING.md](SCORING.md)** (also on the site as [How scoring works](https://pinklamb.github.io/Krypton/scoring)), with a worked example. The engine itself is in [`client/engine/`](client/engine/).
 
 ## What Krypton is
 
-**Krypton keeps AI-written code from getting tangled as agents keep editing it.** In a 20-revision test, code held to Krypton's standard stayed within about 12 times the limit while unchecked code grew to about 1,900 times, and cleaned-up code was cheaper to change later (16.9% on average over six runs). It is a command-line program that parses your source code and has a server score how structurally heavy it is. It gives every function and file a number, flags the ones that are too tangled to read or change safely, and tells you which block to pull out. It never edits or runs your code, and uses no AI.
+**Krypton keeps AI-written code from getting tangled as agents keep editing it.** In a 20-revision test, code held to Krypton's standard stayed within about 12 times the limit while unchecked code grew to about 1,900 times, and cleaned-up code was cheaper to change later (16.9% on average over six runs). It is a command-line program that parses your source code and scores how structurally heavy it is, on your machine. It gives every function and file a number, flags the ones that are too tangled to read or change safely, and tells you which block to pull out. It never edits or runs your code, and uses no AI.
 
 It exists because AI coding agents write quickly but tend to pile up deeply nested, branch-heavy functions, which are harder to change and cost tokens every time the code is read again.
 
-**Workflow:** scan (`krypton scan src` gives a 0 to 90 purity score and a ranked list), fix (hand the flagged functions to your agent; hints name the block to split), gate (run it in CI so a touched function over the limit fails the check).
+**Workflow:** scan (`krypton scan src` gives a 0 to 90 purity score and a ranked list), fix (hand the flagged functions to your agent; hints name the block to split), guard (the pre-push check, or `krypton scan --base` in CI, fails a change that breaks your rule).
 
 **Three ways to use it:**
 
-- **Keep code clean.** In a 20-revision agent test a CI gate kept the worst function near 12 times the limit instead of about 1,900, for about 62% more cost per run.
+- **Keep code clean.** In a 20-revision agent test, holding each revision to Krypton's rule kept the worst function near 12 times the limit instead of about 1,900, for about 62% more cost per run.
 - **Cut the prompt bill.** Order files from most stable to most volatile so providers can cache a long shared prefix. 35% cheaper on garth; a typical gain is about 4 points of cache reuse.
 - **Measure the gap.** Compare AI-assisted code with the rest of your repository in the same size bands. A measurement of difference, not a verdict.
 
@@ -73,7 +77,7 @@ Measured on [garth](https://github.com/matin/garth), an open-source Garmin clien
 
 - **Prompt caching:** on garth, ordering files by change history made the same prompts 35% cheaper on the live Claude API (71% of each prompt reused against 47% alphabetical). Across 20 repositories it beat alphabetical order on 12, tied on 1 and lost on 7, a typical gain of about 4 points of reuse. It depends on your repository.
 - **Cleanup:** later changes were about 17% cheaper on average after a Krypton cleanup (six runs), about 6% for the typical run, and the cleanup costs money once. Cleaned code was not more correct.
-- **CI gate:** over 20 agent revisions of one feature, a Krypton gate held the worst function near 12 times over the limit against about 1,900 times without it, with every revision correct, at about 62% higher cost.
+- **Guardrail:** over 20 agent revisions of one feature, holding each revision to Krypton's rule kept the worst function near 12 times over the limit against about 1,900 times without it, with every revision correct, at about 62% higher cost.
 - **Rebuild:** an agent that fixed garth's worst functions first with Krypton raised its structure score from 62 to 81, all 163 tests passing.
 
 Full results, tables and caveats are on the [prompt caching page](https://pinklamb.github.io/Krypton/prompt-caching.html).
@@ -91,20 +95,20 @@ A model, not a measurement of your bill: 50 developers, 100 agent requests each 
 
 Start with the [documentation site](https://pinklamb.github.io/Krypton/): getting started, how it works, the command reference, integrations, prompt caching and an FAQ. The pages live in [`site/`](site/).
 
-## Hosted demo
+## The website
 
-[`dashboard/`](dashboard/) is a small web app: visitors sign in with GitHub, pick a repository, and see what it costs to read and what Krypton could save. GitHub does the signing in; Krypton keeps no accounts. See [`dashboard/DEPLOY.md`](dashboard/DEPLOY.md) to deploy it with Docker or Railway.
+[`dashboard/`](dashboard/) holds the tiny static server that hosts [`site/`](site/) on Railway: no sign-in, no scanning, no data. See [`dashboard/DEPLOY.md`](dashboard/DEPLOY.md).
 
 ## Repository layout
 
 | Path | What it is |
 |---|---|
-| [`client/`](client/) | the client, in Rust: parses code, builds the request, posts it (`krypton`) |
+| [`client/`](client/) | the `krypton` command, in Rust: parses code, scores it, and everything around that |
+| [`client/engine/`](client/engine/) | the scoring engine: ratings, flags, the purity score ([SCORING.md](SCORING.md)) |
 | [`site/`](site/) | the documentation site (deployed to GitHub Pages by `.github/workflows/pages.yml`) |
-| [`dashboard/`](dashboard/) | the hosted demo and benchmark page, with its Dockerfile and deploy notes |
-
-The scoring server is not in this repository.
+| [`dashboard/`](dashboard/) | the static server for the site, with its Dockerfile and deploy notes |
+| [`scripts/`](scripts/) | `build_scoring_page.py`: builds `site/scoring.html` from `SCORING.md` |
 
 ## Status
 
-Version 2.0.0: Krypton rewritten in Rust (client and server). See [`CHANGELOG.md`](CHANGELOG.md) for what changed and what has not come back yet.
+Version 2.3.0: Krypton is a local command-line tool; the scoring engine moved into this repository and runs on your machine. See [`CHANGELOG.md`](CHANGELOG.md) for what changed and what has not come back yet.

@@ -44,8 +44,13 @@ fn wanted() -> bool {
     io::stdin().is_terminal() && io::stderr().is_terminal() && env::var_os("CI").is_none() && env::var_os("KRYPTON_NO_UPDATE_CHECK").is_none()
 }
 
+/// Where the check remembers what it saw: `$KRYPTON_HOME` (the Docker image sets it to a volume), else `~/.krypton`.
 fn state_path() -> Option<PathBuf> {
-    crate::login_command::home().ok().map(|home| home.join(STATE))
+    let home = env::var_os("KRYPTON_HOME")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env::var_os("HOME").or_else(|| env::var_os("USERPROFILE")).map(|dir| PathBuf::from(dir).join(".krypton")))?;
+    Some(home.join(STATE))
 }
 
 /// Set one field of the state, which is always an object (anything else read from disk starts over).

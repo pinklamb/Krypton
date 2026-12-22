@@ -18,7 +18,7 @@ use crate::error::WalkError;
 use crate::events::{walk_fields, Visit};
 use crate::lang::Lang;
 
-/// digest -> the real text, kept on the client so it can put names back into the server's answer.
+/// digest -> the real text, kept on the client so it can put names back into the engine's answer.
 pub type Names = BTreeMap<String, String>;
 
 /// Character offsets for a text: tree-sitter reports bytes, the engine counts characters.

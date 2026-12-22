@@ -18,8 +18,8 @@
  /    \ 
  \    / 
   \  /  
-   \/   </pre><b>Kr</b><span>ypton</span></a><nav class="main" aria-label="Main"><a href="docs">Docs</a><a class="wide" href="./#story">Demo</a><a class="wide" href="docs#start">Get started</a><details class="more"><summary>Reference</summary><div class="menu"><a href="review">Review and setup</a><a href="prompt-caching">Prompt caching</a><a href="order">File ordering</a><a href="integrations">Integrations</a><a href="case-study">Case study</a><a href="command-reference">Commands</a><a href="api">API</a><a href="architecture">Architecture</a><a href="privacy">Privacy</a><a href="faq">FAQ</a></div></details><a class="gh" href="https://github.com/pinklamb/Krypton"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a></nav></div></header>
-<div class="wrap"><nav class="pages" aria-label="Documentation"><details open><summary>All pages</summary><h2>Start</h2><ul><li><a href="docs">Overview</a></li></ul><h2>Guides</h2><ul><li><a href="review">Review and setup</a></li><li><a href="prompt-caching">Prompt caching</a></li><li><a href="order">File ordering</a></li><li><a href="integrations">Integrations</a></li><li><a href="case-study">Case study</a></li></ul><h2>Reference</h2><ul><li><a href="command-reference">Commands</a></li><li><a href="api">API</a></li><li><a href="architecture">Architecture</a></li><li><a href="privacy">Privacy</a></li><li><a href="faq" aria-current="page">FAQ</a></li></ul></details></nav><main id="content">
+   \/   </pre><b>Kr</b><span>ypton</span></a><nav class="main" aria-label="Main"><a href="docs">Docs</a><a class="wide" href="./#story">Demo</a><a class="wide" href="docs#start">Get started</a><details class="more"><summary>Reference</summary><div class="menu"><a href="review">Review and setup</a><a href="prompt-caching">Prompt caching</a><a href="order">File ordering</a><a href="integrations">Integrations</a><a href="case-study">Case study</a><a href="command-reference">Commands</a><a href="scoring">Scoring</a><a href="architecture">Architecture</a><a href="privacy">Privacy</a><a href="faq">FAQ</a></div></details><a class="gh" href="https://github.com/pinklamb/Krypton"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a></nav></div></header>
+<div class="wrap"><nav class="pages" aria-label="Documentation"><details open><summary>All pages</summary><h2>Start</h2><ul><li><a href="docs">Overview</a></li></ul><h2>Guides</h2><ul><li><a href="review">Review and setup</a></li><li><a href="prompt-caching">Prompt caching</a></li><li><a href="order">File ordering</a></li><li><a href="integrations">Integrations</a></li><li><a href="case-study">Case study</a></li></ul><h2>Reference</h2><ul><li><a href="command-reference">Commands</a></li><li><a href="scoring">Scoring</a></li><li><a href="architecture">Architecture</a></li><li><a href="privacy">Privacy</a></li><li><a href="faq" aria-current="page">FAQ</a></li></ul></details></nav><main id="content">
 
 
 
@@ -51,13 +51,13 @@
 <p>No. It measures structural weight, how hard code is to read, edit and pay for in tokens. It does not check style or correctness. Run your linter and tests too.</p>
 
 <h3>Does it send my code anywhere?</h3>
-<p>Not your source. The client sends a Krypton server a description of your code's structure, and <code>krypton wire</code> prints the exact request before anything is sent. The hosted demo is different: it reads a repository you choose. <a href="privacy">What exactly is sent, and the limits</a>.</p>
+<p>No. Krypton parses and scores your code on your own machine, with no account and no server; you can run it with the network off. <a href="privacy">The only times it goes online</a>.</p>
 
 <h3>Which languages does it support?</h3>
 <p>JavaScript, TypeScript (including JSX and TSX) and Python.</p>
 
 <h3>How is the score calculated?</h3>
-<p>Krypton counts every decision in a function (a condition, loop, case, catch, boolean operator or ternary) and how deeply it is nested, plus how long the function really is and how many other files it is wired to. A function with three decisions stacked inside each other scores worse than one with three side by side. <a href="docs#how">What happens to a file</a>.</p>
+<p>Krypton counts every decision in a function (a condition, loop, case, catch, boolean operator or ternary) and how deeply it is nested, plus how long the function really is and how many other files it is wired to. A function with three decisions stacked inside each other scores worse than one with three side by side. It counts decisions the way <a href="https://radon.readthedocs.io/">radon</a> does, then adds depth, size and the rules that stop gaming. <a href="scoring">Every formula, limit and weight</a>.</p>
 
 <h3>Why was my file flagged?</h3>
 <p>The review lists the reason, and hints name the block most worth extracting. Run <code>krypton scan path/to/folder</code> to see the heaviest functions.</p>
@@ -65,7 +65,7 @@
 <h3>Can I make it less strict while I clean up?</h3>
 <p>Yes: <code>--level relaxed</code>, or <code>--base origin/main</code> to score only what changed on your branch.</p>
 
-<h3>What if the gate keeps sending my agent back to the same function?</h3>
+<h3>What if Krypton keeps sending my agent back to the same function?</h3>
 <p>Three ways out, from narrowest to widest:</p>
 <ul>
 <li><b>Skip that one function.</b> Put a comment with a reason above it: <code># krypton: ignore -- generated parser</code> in Python, <code>// krypton: ignore -- generated parser</code> in JavaScript. It stops counting toward the score, and the review still lists it with your reason.</li>
@@ -92,8 +92,8 @@
 <h3>Does cleaning up code make my agents cheaper?</h3>
 <p>Yes. Cleaner code is easier for an agent to understand, so every later change reads less and costs less. In our tests later changes were about 17% cheaper on average (about 6% for a typical run), after a cleanup that costs money once. <a href="case-study#refactor">The numbers</a>.</p>
 
-<h3>Should I add Krypton to CI?</h3>
-<p>Yes, so your agents cannot quietly tangle your codebase. In a 20-revision test the gate held the worst function near 12 times over the limit, against about 1,900 times without it, with every revision still correct. On SWE-bench Verified, a public set of real GitHub issues, patches written by AI agents added about 4 times as much tangle as the human fixes for the same issues (a median of +0.19 against +0.05 times the limit). That was a side-by-side comparison of existing patches, not live runs, and an early finding.</p>
+<h3>How do I stop agents tangling my codebase?</h3>
+<p>Turn on the push check in <code>krypton setup</code>: every <code>git push</code> is scored on your machine first and stopped if it breaks your rule. If you want the same check in CI, run <code>krypton scan . --base origin/main</code> in any job that has Docker; it exits <code>1</code> when the code fails. It works: in a 20-revision test, holding every change to the rule kept the worst function near 12 times over the limit, against about 1,900 times without it, with every revision still correct. On SWE-bench Verified, a public set of real GitHub issues, patches written by AI agents added about 4 times as much tangle as the human fixes for the same issues (a median of +0.19 against +0.05 times the limit). That was a side-by-side comparison of existing patches, not live runs, and an early finding.</p>
 
 <h3>Does it work on Windows?</h3>
 <p>The client is a Rust program and builds on Windows, macOS and Linux (the easiest route is Docker, which needs nothing else installed).</p>

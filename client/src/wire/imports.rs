@@ -1,5 +1,5 @@
-//! Imports, resolved on the client. The server never receives an import string: each import goes as the ordered candidate paths that
-//! exist among the request's files, and the server takes the first one it scored. This is a port of `krypton/engine/imports.py`
+//! Imports, resolved on the client. The engine never receives an import string: each import goes as the ordered candidate paths that
+//! exist among the request's files, and the engine takes the first one it scored. This is a port of `krypton/engine/imports.py`
 //! (extraction and candidate generation); `tests/wire.rs` pins it to the values the Python code gives.
 
 #![allow(

@@ -1,5 +1,5 @@
 //! HTTP routes, so a call that goes through a URL counts like a function call. A frontend `fetch("/api/scan")`, a test client's
-//! `post("/api/scan")` and the server's handler for `/api/scan` have no function call between them; without this, a change to both sides
+//! `post("/api/scan")` and the engine's handler for `/api/scan` have no function call between them; without this, a change to both sides
 //! would look like two unrelated edits and the handler would look like a function nothing calls.
 //!
 //! Each URL path becomes a route node in the graph: code that requests the path links to the node, and the node links to the path's

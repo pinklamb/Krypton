@@ -1,10 +1,11 @@
 [workspace]
+members = [".", "engine"]
 
 [package]
 name = "krypton"
-version = "2.2.0"
+version = "2.3.0"
 edition = "2021"
-description = "Krypton client: parses code into a syntax tree on this machine and posts only the tree to a Krypton server"
+description = "Krypton: scores how tangled Python, JavaScript and TypeScript code is, on your machine"
 publish = false
 
 [lib]
@@ -15,33 +16,33 @@ name = "krypton"
 path = "src/main.rs"
 required-features = ["cli"]
 
-# The library (parse, walk, build the wire request) has no network, tokenizer or OS-randomness dependency, so it builds on its own;
-# the `cli` feature adds what only the command line needs.
+# The library (parse, walk, build the engine's request) has no network, tokenizer or OS-randomness dependency, so it builds on its own;
+# the `cli` feature adds what only the command line needs: the engine that scores, the update check, the tokenizers.
 [features]
 default = ["cli"]
-cli = ["dep:flate2", "dep:ureq", "dep:tiktoken-rs", "dep:getrandom", "dep:ignore", "dep:crossterm"]
+cli = ["dep:krypton-engine", "dep:ureq", "dep:tiktoken-rs", "dep:getrandom", "dep:ignore", "dep:crossterm"]
 
 [dependencies]
+krypton-engine = { path = "engine", optional = true }  # the scoring engine (engine/): the trees in, the score, flags and hints out
 tree-sitter = "0.27"
 petgraph = { version = "0.6", default-features = false }  # the call graph (src/callgraph/): edges, connected groups and cycles
 tree-sitter-python = "0.25"
 tree-sitter-javascript = "0.25"
 tree-sitter-typescript = "0.23"
-# the wire serializer (src/wire/): JSON out, the expression digest, and the client-side text rules; flate2 and ureq send it
+# the request builder (src/wire/): JSON out, the expression digest, and the text rules the engine expects
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }  # config order matters: tsconfig aliases are tried in the order written
 sha2 = "0.10"
 getrandom = { version = "0.2", optional = true }  # the per-run name key (src/name_key.rs)
 regex = "1"
 zeroize = { version = "1", features = ["derive"] }  # the per-run name key and its working copies are wiped when dropped
-flate2 = { version = "1", optional = true }
-ureq = { version = "2", optional = true }
+ureq = { version = "2", optional = true }  # the once-a-day update check, and Anthropic's token counter for `order --model`
 tiktoken-rs = { version = "0.7", optional = true }
 ignore = { version = "0.4", optional = true }   # the scan's file list: .gitignore rules, plus .kryptonignore in the same syntax
 crossterm = { version = "0.28", optional = true }  # reads Ctrl+C and Esc in raw mode during a wait (src/cancel.rs), since Docker's first process ignores Ctrl+C
 
 [profile.release]
-overflow-checks = true  # a wrapped number is a wrong answer: an overflow must stop the request instead (the server answers 500, never a wrong score)
+overflow-checks = true  # a wrapped number is a wrong answer: an overflow must stop the scan instead, never give a wrong score
 opt-level = 3
 lto = true
 codegen-units = 1
@@ -56,7 +57,7 @@ workspace = true
 pedantic = { level = "warn", priority = -1 }
 nursery = { level = "warn", priority = -1 }
 cargo = { level = "warn", priority = -1 }
-# the HTTP client's own dependencies pull two versions of one crate; that is theirs to fix, not ours
+# a few dependencies pull two versions of one crate; that is theirs to fix, not ours
 multiple_crate_versions = "allow"
 # restriction lints chosen because a malformed upload must never panic or silently wrap
 indexing_slicing = "warn"          # v[i] panics on bad data: use get() and return an error

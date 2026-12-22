@@ -1,16 +1,13 @@
-//! `krypton`: the Krypton client. It parses code on this machine and sends only the syntax tree to a Krypton server.
+//! `krypton`: Krypton on the command line. It parses code into syntax trees and scores them with the Krypton engine (the `engine/` crate),
+//! all on this machine: no account, no server, and nothing is sent anywhere.
 //!
-//! * `krypton scan REPO` builds the tree of a folder, sends it, prints the review.
-//! * `krypton order REPO` asks the server whether a different file order would keep more of a prompt cache.
-//! * `krypton wire FILE...` prints the request body without sending it.
+//! * `krypton scan REPO` builds the tree of a folder, scores it, prints the review.
+//! * `krypton order REPO` says whether a different file order would keep more of a prompt cache.
 //! * `krypton scan --log` keeps a run log and an attempt per run; `krypton review` says which functions are stuck; `krypton restore` puts a run back.
-//! * `krypton comment` writes the pull request comment from two scan summaries; `krypton report` has the Krypton server post it as the
-//!   Krypton GitHub App (exit 3 when the app is not set up or installed, so the Action posts it itself).
-//! * `krypton login` / `krypton logout`: the server scores only for a logged-in user (GitHub's device flow) or a GitHub Actions run.
 //! * `krypton impact` shows what a change reaches downstream: the functions it touched and every function that calls them, from a call graph
 //!   built on this machine (see `callgraph/`). Nothing is sent and nothing is scored.
 //! * `krypton prepush` is the check before a git push: the hook `krypton setup` installs hands it the commits being pushed, and it stops a
-//!   push that breaks the pull request gate's rule (see `prepush_command.rs` and `hook.rs`).
+//!   push that breaks the rule setup chose (see `prepush_command.rs` and `hook.rs`).
 //! * `krypton setup` asks once whether stuck functions go to a person (a local review page) or are approved automatically; `krypton` alone, in a
 //!   terminal, starts it.
 //! * After `scan` and `setup` at a terminal, at most once a day: a newer release is offered (see `update.rs`); `krypton update` updates.
@@ -25,32 +22,27 @@ use krypton_client::{WalkError, WireError};
 mod attempts;
 mod callgraph;
 mod cancel;
-mod comment_command;
 mod coverage;
 mod diff;
+mod gate;
 mod hook;
-mod http;
 mod impact_command;
 mod loader;
-mod login_command;
 mod name_key;
 mod order_command;
 mod prepush_command;
 mod report;
-mod report_command;
 mod restore_command;
 mod review_command;
 mod runlog;
 mod scan_command;
+mod scoring;
 mod setup_command;
 mod setup_page;
 mod tokens;
 mod update;
-mod wire_command;
-mod workflow;
 
-const USAGE: &str =
-    "usage: krypton setup | login | logout | scan REPO | impact [REPO] | order REPO | wire FILE... | review | restore --run N | comment BEFORE AFTER | report | update";
+const USAGE: &str = "usage: krypton setup | scan REPO | impact [REPO] | order REPO | review | restore --run N | update";
 
 /// Why the command stopped. Each kind has its own exit code (see [`exit`]) and, after the message, a hint on how to fix it.
 #[derive(Debug)]
@@ -67,29 +59,26 @@ enum Failure {
     Output(String),
     /// The run log, the saved attempts or git could not do what was asked (exit 5).
     Log(String),
-    /// The server could not be reached, even after trying again (exit 6).
+    /// A network service Krypton was asked to use (Anthropic's token counter for `order --model`) could not be reached (exit 6).
     Unreachable(String),
-    /// The server is busy or rate limited, even after waiting as it asked (exit 7).
+    /// That service is busy or rate limited (exit 7).
     Busy(String),
-    /// The server refused the request: a login, a size or a version it does not accept (exit 8).
+    /// The request was refused: the engine will not score something this large, or the token counter said no (exit 8).
     Refused(String),
-    /// The server failed while scoring, or answered with something that cannot be read (exit 9).
+    /// The engine failed while scoring, or a service answered with something that cannot be read (exit 9).
     Server(String),
     /// Setup could not finish: the local settings page could not start or stopped early (exit 10).
     Setup(String),
     /// The person pressed Ctrl+C or Esc during a wait (exit 130).
     Cancelled,
-    /// The server answered and the review says the code is flagged (exit 1): the answer is already printed.
+    /// The review says the code is flagged (exit 1): the answer is already printed.
     Flagged,
-    /// `krypton report` was not posted because the Krypton app is not set up or not installed (exit 3): the Action posts it itself.
-    NotPosted(String),
 }
 
-/// The exit codes, one per cause, so a script or the GitHub Action can tell a code problem (1) from Krypton's own (6, 7, 9).
+/// The exit codes, one per cause, so a script or a hook can tell a code problem (1) from Krypton's own (4 to 10).
 mod exit_code {
     pub const FLAGGED: u8 = 1;
     pub const USAGE: u8 = 2;
-    pub const NOT_POSTED: u8 = 3;
     pub const TREE: u8 = 4;
     pub const SYSTEM: u8 = 5;
     pub const UNREACHABLE: u8 = 6;
@@ -102,11 +91,11 @@ mod exit_code {
 const HINT_TREE: &str = "Check that the file is readable and is valid Python, JavaScript or TypeScript. To skip it, add it to .kryptonignore.";
 const HINT_SYSTEM: &str =
     "This is this computer, not your code: free some memory or disk space, or check that you may write to this folder, then run it again.";
-const HINT_UNREACHABLE: &str = "Check your internet connection (and KRYPTON_SERVER, if you set it). If the connection is fine, the Krypton server may be down: try again in a few minutes.";
-const HINT_BUSY: &str = "The Krypton server is busy, or this login sent many requests in a minute. Wait a minute and run it again.";
-const HINT_REFUSED: &str = "The message above says why. If it asks you to log in, run krypton login; if the project is too large, skip folders with .kryptonignore; if the client is too old, run krypton update.";
-const HINT_SERVER: &str =
-    "This is on Krypton's side, not your code. Try again in a few minutes, and report it at https://github.com/pinklamb/Krypton/issues if it keeps happening.";
+const HINT_UNREACHABLE: &str =
+    "Check your internet connection, or count tokens on this machine instead: --tokenizer o200k_base. Scoring itself never needs the network.";
+const HINT_BUSY: &str = "The token counter is busy. Wait a minute and run it again.";
+const HINT_REFUSED: &str = "The message above says why. If the project is too large, skip folders with .kryptonignore.";
+const HINT_SERVER: &str = "This is Krypton's own error, not your code. Please report it at https://github.com/pinklamb/Krypton/issues with the message above.";
 const HINT_SETUP: &str = "Another program may be using port 7777: close it, or set KRYPTON_LISTEN to another address. Or answer in the terminal instead: krypton setup, without --page.";
 
 /// Whether this computer itself refused (memory, permission), as opposed to the file being missing or unreadable.
@@ -131,7 +120,6 @@ fn exit(failure: Failure) -> Exit {
     match failure {
         Failure::Flagged => ends(exit_code::FLAGGED, None, None),
         Failure::Usage(message) => ends(exit_code::USAGE, Some(message), None),
-        Failure::NotPosted(message) => ends(exit_code::NOT_POSTED, Some(message), None),
         Failure::Read(path, error) if computer_refused(&error) => ends(exit_code::SYSTEM, Some(format!("cannot read {path}: {error}")), Some(HINT_SYSTEM)),
         Failure::Read(path, error) => ends(exit_code::TREE, Some(format!("cannot read {path}: {error}")), Some(HINT_TREE)),
         Failure::Walk(error) => ends(exit_code::TREE, Some(error.to_string()), Some(HINT_TREE)),
@@ -190,18 +178,13 @@ fn run(args: &[String]) -> Result<(), Failure> {
     let rest = args.get(1..).unwrap_or_default();
     match args.first().map(String::as_str) {
         Some("setup") => setup_command::run(rest),
-        Some("login") => login_command::run(rest),
-        Some("logout") => login_command::logout(rest),
         None if setup_command::interactive() => setup_command::run(&[]),
         Some("scan") => scan_command::run(rest),
         Some("impact") => impact_command::run(rest),
         Some("order") => order_command::run(rest),
-        Some("wire") => wire_command::run(rest),
         Some("review") => review_command::run(rest),
         Some("restore") => restore_command::run(rest),
-        Some("comment") => comment_command::comment(rest),
         Some("prepush") => prepush_command::run(rest),
-        Some("report") => report_command::run(rest),
         _ => Err(Failure::Usage(USAGE.to_string())),
     }
 }
@@ -216,14 +199,13 @@ mod tests {
         exit(failure).code
     }
 
-    // Each cause has its own exit code, so a script or the Action can tell the code's problem (1) from Krypton's own.
+    // Each cause has its own exit code, so a script or a hook can tell the code's problem (1) from Krypton's own.
     #[test]
     fn test_exit_codes() {
         let said = || "x".to_string();
         let codes = [
             code(Failure::Flagged),
             code(Failure::Usage(said())),
-            code(Failure::NotPosted(said())),
             code(Failure::Read(said(), Error::from(ErrorKind::NotFound))),
             code(Failure::Read(said(), Error::from(ErrorKind::OutOfMemory))),
             code(Failure::Unreachable(said())),
@@ -233,7 +215,7 @@ mod tests {
             code(Failure::Setup(said())),
             code(Failure::Cancelled),
         ];
-        assert_eq!(codes, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 130], "one code per cause");
+        assert_eq!(codes, [1, 2, 4, 5, 6, 7, 8, 9, 10, 130], "one code per cause");
     }
 
     // Every failure but a flagged review and bad usage comes with a hint on how to fix it.

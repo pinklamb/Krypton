@@ -8,6 +8,8 @@
 //!   built on this machine (see `callgraph/`). Nothing is sent and nothing is scored.
 //! * `krypton prepush` is the check before a git push: the hook `krypton setup` installs hands it the commits being pushed, and it stops a
 //!   push that breaks the rule setup chose (see `prepush_command.rs` and `hook.rs`).
+//! * `krypton gate --base SHA` is the same check for a pull request in CI: base against head, with the rule given as flags, a scorecard
+//!   written as markdown, and exit 1 when the rule is broken (see `gate_command.rs` and `action.yml`).
 //! * `krypton setup` asks once whether stuck functions go to a person (a local review page) or are approved automatically; `krypton` alone, in a
 //!   terminal, starts it.
 //! * After `scan` and `setup` at a terminal, at most once a day: a newer release is offered (see `update.rs`); `krypton update` updates.
@@ -25,6 +27,7 @@ mod cancel;
 mod coverage;
 mod diff;
 mod gate;
+mod gate_command;
 mod hook;
 mod impact_command;
 mod loader;
@@ -42,7 +45,7 @@ mod setup_page;
 mod tokens;
 mod update;
 
-const USAGE: &str = "usage: krypton setup | scan REPO | impact [REPO] | order REPO | review | restore --run N | update";
+const USAGE: &str = "usage: krypton setup | scan REPO | impact [REPO] | order REPO | review | restore --run N | gate --base SHA | update";
 
 /// Why the command stopped. Each kind has its own exit code (see [`exit`]) and, after the message, a hint on how to fix it.
 #[derive(Debug)]
@@ -69,6 +72,8 @@ enum Failure {
     Server(String),
     /// Setup could not finish: the local settings page could not start or stopped early (exit 10).
     Setup(String),
+    /// `krypton update` could not download, check or install the new release (exit 11).
+    Update(String),
     /// The person pressed Ctrl+C or Esc during a wait (exit 130).
     Cancelled,
     /// The review says the code is flagged (exit 1): the answer is already printed.
@@ -86,6 +91,7 @@ mod exit_code {
     pub const REFUSED: u8 = 8;
     pub const SERVER: u8 = 9;
     pub const SETUP: u8 = 10;
+    pub const UPDATE: u8 = 11;
 }
 
 const HINT_TREE: &str = "Check that the file is readable and is valid Python, JavaScript or TypeScript. To skip it, add it to .kryptonignore.";
@@ -96,6 +102,8 @@ const HINT_UNREACHABLE: &str =
 const HINT_BUSY: &str = "The token counter is busy. Wait a minute and run it again.";
 const HINT_REFUSED: &str = "The message above says why. If the project is too large, skip folders with .kryptonignore.";
 const HINT_SERVER: &str = "This is Krypton's own error, not your code. Please report it at https://github.com/pinklamb/Krypton/issues with the message above.";
+const HINT_UPDATE: &str =
+    "Nothing was changed. Check your internet connection and run krypton update again, or run the installer again (see https://pinklamb.github.io/Krypton/docs.html).";
 const HINT_SETUP: &str = "Another program may be using port 7777: close it, or set KRYPTON_LISTEN to another address. Or answer in the terminal instead: krypton setup, without --page.";
 
 /// Whether this computer itself refused (memory, permission), as opposed to the file being missing or unreadable.
@@ -131,6 +139,7 @@ fn exit(failure: Failure) -> Exit {
         Failure::Refused(message) => ends(exit_code::REFUSED, Some(message), Some(HINT_REFUSED)),
         Failure::Server(message) => ends(exit_code::SERVER, Some(message), Some(HINT_SERVER)),
         Failure::Setup(message) => ends(exit_code::SETUP, Some(message), Some(HINT_SETUP)),
+        Failure::Update(message) => ends(exit_code::UPDATE, Some(message), Some(HINT_UPDATE)),
         Failure::Cancelled => ends(cancel::CANCELLED, Some("Cancelled.".to_string()), None),
     }
 }
@@ -149,14 +158,11 @@ impl From<WalkError> for Failure {
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    if args.first().map(String::as_str) == Some("update") {
-        return ExitCode::from(update::run());
-    }
     let done = run(&args);
     // a person at a terminal, after a scan or setup that ran: offer a newer release, at most once a day
     let offered = matches!(args.first().map(String::as_str), None | Some("scan" | "setup")) && matches!(done, Ok(()) | Err(Failure::Flagged));
     if offered && update::offer() {
-        return ExitCode::from(update::UPDATE_EXIT);
+        return report(update::install_latest());
     }
     report(done)
 }
@@ -185,6 +191,12 @@ fn run(args: &[String]) -> Result<(), Failure> {
         Some("review") => review_command::run(rest),
         Some("restore") => restore_command::run(rest),
         Some("prepush") => prepush_command::run(rest),
+        Some("gate") => gate_command::run(rest),
+        Some("update") => update::install_latest(),
+        Some("--version" | "version") => {
+            println!("krypton {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
         _ => Err(Failure::Usage(USAGE.to_string())),
     }
 }
@@ -213,9 +225,10 @@ mod tests {
             code(Failure::Refused(said())),
             code(Failure::Server(said())),
             code(Failure::Setup(said())),
+            code(Failure::Update(said())),
             code(Failure::Cancelled),
         ];
-        assert_eq!(codes, [1, 2, 4, 5, 6, 7, 8, 9, 10, 130], "one code per cause");
+        assert_eq!(codes, [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 130], "one code per cause");
     }
 
     // Every failure but a flagged review and bad usage comes with a hint on how to fix it.

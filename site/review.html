@@ -76,10 +76,10 @@
 
 
 <h2 id="setup">Set it up once</h2>
-<p>The first time you run the Krypton image in a repository, it maps the whole codebase and shows its score today, then asks five things: the <b>target</b> score each ticket's code must reach, how many <b>tries</b> the agent gets on a function before it counts as stuck, whether a stuck function should <b>ask you</b> or be <b>approved automatically</b>, the <b>rule</b> each change must meet, and whether to <b>check each push</b> with it. Answer in the terminal, or pick the browser and it prints a one-time link to a local settings dashboard where you click them instead.</p>
+<p>The first time you run <code>krypton</code> in a repository, it maps the whole codebase and shows its score today, then asks five things: the <b>target</b> score each ticket's code must reach, how many <b>tries</b> the agent gets on a function before it counts as stuck, whether a stuck function should <b>ask you</b> or be <b>approved automatically</b>, the <b>rule</b> each change must meet, and whether to <b>check each push</b> with it. Answer in the terminal, or pick the browser and it prints a one-time link to a local settings dashboard where you click them instead.</p>
 <p>Krypton suggests a target from today's score: a codebase that scores 56 gets 70. Only new tickets are held to it, so the code they touch gets cleaner one ticket at a time while old code never blocks anyone. Run setup again as the score climbs and the suggestion climbs with it; it never drops below a target you saved.</p>
 <p>The rule is <b>never worse</b> (a change fails only if it lowers the purity score) or <b>target</b> (the files a change touches must reach your target; the rest of the codebase is never judged). With the push check on, setup installs a git pre-push hook that applies the rule on your machine before every <code>git push</code>; see <a href="#push">The push check</a>.</p>
-<pre><code>docker run -it --rm -p 127.0.0.1:7777:7777 -v "$PWD:/repo" krypton   # terminal or local dashboard
+<pre><code>krypton                                                               # terminal or local dashboard
 krypton setup --page                                                  # straight to the dashboard link
 krypton setup --mode manual|auto --target 70 --runs 3 --gate target --hook on  # no questions</code></pre>
 <ul><li><b>Ask me</b>: your agent builds a review page on your computer, styled by your <code>themes.md</code> (setup writes a starter one). You keep the best try or send it back before anything reaches GitHub.</li>
@@ -137,7 +137,7 @@ krypton: push stopped: the code it changes scores below your target of 70. Fix i
 <li>A push Krypton cannot score (a commit this clone has not fetched, a file it cannot parse) goes ahead with a warning, so the check never traps you. Tags and deleted branches are not checked.</li>
 <li><code>git push --no-verify</code> skips it once; <code>krypton setup --hook off</code> removes it. A pre-push hook of your own is never overwritten.</li>
 </ul>
-<p>Want the same rule in CI as well? See <a href="integrations#ci">Pre-commit and CI</a>.</p>
+<p>Want the same rule on pull requests as well? See <a href="integrations#ci">The pull request gate</a>.</p>
 <h2 id="limits">Limits</h2>
 <ul>
 <li><b>Restoring is for the whole working tree, not one function.</b> An attempt is the state of all changed files at that run, so putting back run 2 puts back everything as it was at run 2. <code>restore_run</code> picks the run with the best purity overall; a function whose own best run was a different one is shown as such, but one restore cannot give two functions two different runs.</li>

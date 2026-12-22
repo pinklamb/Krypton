@@ -12,19 +12,20 @@ use crate::Failure;
 /// The line that marks a hook as setup's own, to rewrite or remove when the setting changes. Removing it keeps a hand-edited hook as it is.
 pub const OURS: &str = "# Written by `krypton setup`";
 
-/// The hook. It runs on your computer, where `krypton` is a shell function a hook cannot see, so it calls the image the way that function
-/// does, handing git's lines to `krypton prepush`. Only exit 1 (the code broke the rule) stops the push; anything else lets it through.
+/// The hook. Git runs it from the repository's top folder and hands it one line per ref; it passes them to `krypton prepush`, found on the
+/// PATH or where the installers put it (a git app started outside a terminal may not have your shell's PATH) (`KRYPTON` names another program). Only exit 1 (the code broke the rule) stops the push; anything
+/// else, including a missing `krypton`, lets it through.
 const SCRIPT: &str = r#"#!/bin/sh
 # Written by `krypton setup`: before each git push, Krypton scores the commits being pushed and stops the push if they break your rule.
 # Skip it once with: git push --no-verify. Turn it off with: krypton setup --hook off (or delete this file).
-image="${KRYPTON_IMAGE:-krypton}"
-here="$(git rev-parse --show-toplevel)"
-command -v cygpath >/dev/null 2>&1 && here="$(cygpath -w "$here")"
-if ! command -v docker >/dev/null 2>&1; then
-  echo "krypton: Docker is not installed, so this push was not checked." >&2
+krypton="${KRYPTON:-}"
+[ -n "$krypton" ] || krypton="$(command -v krypton 2>/dev/null)"
+[ -n "$krypton" ] || for candidate in "$HOME/.local/bin/krypton" "$HOME/bin/krypton.exe" "$HOME/.krypton/bin/krypton.exe"; do [ -x "$candidate" ] && krypton="$candidate" && break; done
+if [ -z "$krypton" ]; then
+  echo "krypton: the krypton command was not found, so this push was not checked." >&2
   exit 0
 fi
-MSYS_NO_PATHCONV=1 docker run --rm -i --pull never -v krypton-home:/krypton-home -v "$here:/repo" "$image" prepush "$@"
+"$krypton" prepush "$@"
 status=$?
 if [ "$status" -eq 1 ]; then exit 1; fi
 if [ "$status" -ne 0 ]; then echo "krypton: could not check this push (exit $status), so it goes ahead unchecked." >&2; fi

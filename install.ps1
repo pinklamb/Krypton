@@ -1,89 +1,65 @@
 # Install Krypton on Windows for PowerShell and cmd (macOS, Linux, WSL, Git Bash: use install.sh).
 #
 #   irm https://raw.githubusercontent.com/pinklamb/Krypton/main/install.ps1 | iex
-#   powershell -ExecutionPolicy Bypass -File install.ps1      (from a clone: installs that clone)
+#   powershell -ExecutionPolicy Bypass -File install.ps1 -NoModifyPath    (leave your PATH alone)
 #
-# It needs git and Docker Desktop, and does four things: clones Krypton (or updates the clone), builds the krypton image, writes a
-# `krypton` command (%USERPROFILE%\.krypton\bin\krypton.cmd, which runs ..\krypton.ps1), and adds that folder to your user PATH if it is
-# not there yet. Run it again any time to update. Settings: KRYPTON_SRC (where the clone lives, default ~\Krypton), KRYPTON_IMAGE.
+# It downloads krypton.exe from the latest GitHub release, checks it against the release's SHA256SUMS, puts it in
+# %USERPROFILE%\.krypton\bin, and adds that folder to your user PATH if it is not there yet. Nothing else is needed: no Docker, no Rust.
+# Run it again, or `krypton update`, to update. Settings: KRYPTON_VERSION (a release such as 2.3.0; default the latest),
+# KRYPTON_DOWNLOAD_URL (a mirror holding the release files and SHA256SUMS).
 param([switch]$NoModifyPath)   # -NoModifyPath (or KRYPTON_NO_MODIFY_PATH=1): print the PATH step instead of doing it
 $ErrorActionPreference = 'Stop'
-$RepoUrl = 'https://github.com/pinklamb/Krypton.git'
-$Image = if ($env:KRYPTON_IMAGE) { $env:KRYPTON_IMAGE } else { 'krypton' }
+$ProgressPreference = 'SilentlyContinue'   # the progress bar makes Invoke-WebRequest many times slower in Windows PowerShell
+$Repo = 'pinklamb/Krypton'
+$Asset = 'krypton-windows-x64.exe'          # also runs on Windows on ARM, which runs x64 programs
 
 function Stop-Install([string]$Message, [int]$Code = 1) {
   [Console]::Error.WriteLine("krypton install: $Message")
   exit $Code
 }
 
-# ---- what it needs
-if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Stop-Install 'git is not installed. Install it (https://git-scm.com/download/win), then run this again.' 11 }
-if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-  Stop-Install 'Docker is not installed. Install Docker Desktop (https://docs.docker.com/desktop/setup/install/windows-install/), then run this again.' 11
-}
-docker info *> $null
-if ($LASTEXITCODE -ne 0) { Stop-Install 'Docker is not running. Start Docker Desktop, then run this again.' 11 }
-
-# ---- the code: this clone, KRYPTON_SRC, or a fresh clone in ~\Krypton
-$here = if ($PSScriptRoot) { $PSScriptRoot } else { '' }
-if (-not $env:KRYPTON_SRC -and $here -and (Test-Path (Join-Path $here 'client\Cargo.toml'))) { $Src = $here }
-elseif ($env:KRYPTON_SRC) { $Src = $env:KRYPTON_SRC }
-else { $Src = Join-Path $HOME 'Krypton' }
-if (Test-Path (Join-Path $Src '.git')) {
-  "Updating Krypton in $Src"
-  git -C $Src pull --ff-only
-  if ($LASTEXITCODE -ne 0) { Stop-Install "could not update $Src (local changes, or no internet?). Fix that, then run this again." 12 }
-} elseif (Test-Path $Src) {
-  Stop-Install "$Src exists but is not a Krypton clone. Move it, or set KRYPTON_SRC to another folder." 12
-} else {
-  "Downloading Krypton into $Src"
-  git clone --depth 1 $RepoUrl $Src
-  if ($LASTEXITCODE -ne 0) { Stop-Install "could not clone $RepoUrl. Check your internet connection, then run this again." 12 }
-}
-
-# ---- the image
-"Building the $Image image (the first build takes a few minutes)"
-docker build -t $Image (Join-Path $Src 'client')
-if ($LASTEXITCODE -ne 0) { Stop-Install 'could not build the image. Check that Docker Desktop is running and has a few GB of disk space, then run this again.' 12 }
-
-# ---- the command: krypton.cmd on PATH (works in cmd and in PowerShell under any execution policy), krypton.ps1 beside it does the work
+if (-not [Environment]::Is64BitOperatingSystem) { Stop-Install 'Krypton needs 64-bit Windows.' 11 }
+$Base = if ($env:KRYPTON_DOWNLOAD_URL) { $env:KRYPTON_DOWNLOAD_URL.TrimEnd('/') } elseif ($env:KRYPTON_VERSION) { "https://github.com/$Repo/releases/download/v$($env:KRYPTON_VERSION.TrimStart('v'))" } else { "https://github.com/$Repo/releases/latest/download" }
 $Bin = Join-Path $HOME '.krypton\bin'
 New-Item -ItemType Directory -Force $Bin | Out-Null
-$launcher = @'
-# The krypton command, written by Krypton's install.ps1. Run install.ps1 again (or krypton update) to update.
-$image = if ($env:KRYPTON_IMAGE) { $env:KRYPTON_IMAGE } else { '__IMAGE__' }
-$src = if ($env:KRYPTON_SRC) { $env:KRYPTON_SRC } else { '__SRC__' }
-if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-  [Console]::Error.WriteLine('krypton: Docker is not installed. Install Docker Desktop (https://docs.docker.com/get-docker/), then run this again.'); exit 11
+$Tmp = Join-Path ([IO.Path]::GetTempPath()) ("krypton-install-" + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force $Tmp | Out-Null
+
+try {
+  # ---- download and check
+  "Downloading $Asset"
+  try {
+    Invoke-WebRequest -UseBasicParsing -Uri "$Base/$Asset" -OutFile (Join-Path $Tmp 'krypton.exe')
+    Invoke-WebRequest -UseBasicParsing -Uri "$Base/SHA256SUMS" -OutFile (Join-Path $Tmp 'SHA256SUMS')
+  } catch {
+    Stop-Install "could not download from $Base ($($_.Exception.Message)). Check your internet connection (or that the release exists), then run this again." 12
+  }
+  $expected = $null
+  foreach ($line in Get-Content (Join-Path $Tmp 'SHA256SUMS')) {
+    $words = $line -split '\s+'
+    if ($words.Count -ge 2 -and $words[1].TrimStart('*') -eq $Asset) { $expected = $words[0].ToLowerInvariant() }
+  }
+  if (-not $expected) { Stop-Install "SHA256SUMS does not list $Asset. Nothing was installed." 12 }
+  $actual = (Get-FileHash -Algorithm SHA256 (Join-Path $Tmp 'krypton.exe')).Hash.ToLowerInvariant()
+  if ($actual -ne $expected) { Stop-Install 'the download does not match its checksum. Nothing was installed; run this again.' 12 }
+  & (Join-Path $Tmp 'krypton.exe') --version *> $null
+  if ($LASTEXITCODE -ne 0) { Stop-Install 'the program does not start on this computer.' 12 }
+
+  # ---- put it in place (a running krypton.exe cannot be overwritten, but it can be renamed)
+  $exe = Join-Path $Bin 'krypton.exe'
+  $old = Join-Path $Bin 'krypton.old.exe'
+  if (Test-Path $old) { Remove-Item -Force $old -ErrorAction SilentlyContinue }
+  if (Test-Path $exe) { Move-Item -Force $exe $old }
+  Move-Item -Force (Join-Path $Tmp 'krypton.exe') $exe
+} finally {
+  Remove-Item -Recurse -Force $Tmp -ErrorAction SilentlyContinue
 }
-if ($args.Count -gt 0 -and $args[0] -eq 'update') {
-  git -C $src pull --ff-only
-  if ($LASTEXITCODE -ne 0) { [Console]::Error.WriteLine("krypton: could not update the code in $src. Check your internet connection, then run krypton update again."); exit 12 }
-  docker build -t $image (Join-Path $src 'client')
-  if ($LASTEXITCODE -ne 0) { [Console]::Error.WriteLine("krypton: could not build the image from $src\client. Check that Docker Desktop is running and has disk space, then run krypton update again."); exit 12 }
-  'Krypton is up to date.'; exit 0
-}
-$tty = @(); if (-not [Console]::IsInputRedirected -and -not [Console]::IsOutputRedirected) { $tty = @('-it') }
-$port = @(); if ($args.Count -eq 0 -or $args[0] -eq 'setup') { $port = @('-p', '127.0.0.1:7777:7777') }
-docker run --rm --pull never @tty @port -v krypton-home:/krypton-home -v "$((Get-Location).ProviderPath):/repo" $image @args
-$status = $LASTEXITCODE
-if ($status -eq 125) {
-  docker info *> $null
-  if ($LASTEXITCODE -ne 0) { [Console]::Error.WriteLine('krypton: Docker is not running. Start Docker Desktop, then run this again.'); exit 11 }
-  [Console]::Error.WriteLine('krypton: the image is not built yet. Run: krypton update'); exit 12
-}
-if ($status -eq 75) { & $PSCommandPath update; exit $LASTEXITCODE }
-exit $status
-'@
-$launcher = $launcher.Replace('__IMAGE__', $Image.Replace("'", "''")).Replace('__SRC__', $Src.Replace("'", "''"))
-# krypton.ps1 stays one folder up, off PATH: found on PATH it would win over krypton.cmd in PowerShell and could be blocked by the
-# execution policy
-Set-Content -Path (Join-Path $HOME '.krypton\krypton.ps1') -Value $launcher -Encoding UTF8
-Set-Content -Path (Join-Path $Bin 'krypton.cmd') -Encoding ASCII -Value @'
-@echo off
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\krypton.ps1" %*
-exit /b %ERRORLEVEL%
-'@
+
+# ---- the Docker helpers an older install wrote
+$oldCmd = Join-Path $Bin 'krypton.cmd'
+$oldPs1 = Join-Path $HOME '.krypton\krypton.ps1'
+if ((Test-Path $oldCmd) -and (Select-String -Quiet -Path $oldCmd -Pattern 'krypton.ps1')) { Remove-Item -Force $oldCmd }
+if ((Test-Path $oldPs1) -and (Select-String -Quiet -Path $oldPs1 -Pattern 'docker run')) { Remove-Item -Force $oldPs1 }
 
 # ---- PATH (the user's own, no administrator rights needed)
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -96,5 +72,9 @@ if ($NoModifyPath -or $env:KRYPTON_NO_MODIFY_PATH) {
 }
 
 ''
-"Krypton is installed: $Bin\krypton.cmd"
+"$(& $exe --version) is installed: $exe"
+if ((Get-Command docker -ErrorAction SilentlyContinue)) {
+  docker image inspect krypton *> $null
+  if ($LASTEXITCODE -eq 0) { 'Krypton no longer uses Docker; you can remove the old image with: docker rmi krypton' }
+}
 'Next, in your project:  cd your-project; krypton'

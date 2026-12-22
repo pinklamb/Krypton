@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Command reference | Krypton</title>
-<meta name="description" content="Every Krypton command: scan and order, with their options, token counting and exit codes.">
+<meta name="description" content="Every Krypton command: scan, order, gate and update, with their options, token counting and exit codes.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Cpath d=%27M8 1 13 8 8 15 3 8Z%27 fill=%27none%27 stroke=%27%236b4f8a%27 stroke-width=%271.4%27/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@200..600&family=IBM+Plex+Mono:wght@400&family=Instrument+Serif:ital@0;1&display=swap">
 <link rel="stylesheet" href="assets/site.css">
@@ -19,7 +19,7 @@
  \    / 
   \  /  
    \/   </pre><b>Kr</b><span>ypton</span></a><nav class="main" aria-label="Main"><a href="docs">Docs</a><a class="wide" href="./#story">Demo</a><a class="wide" href="docs#start">Get started</a><details class="more"><summary>Reference</summary><div class="menu"><a href="review">Review and setup</a><a href="prompt-caching">Prompt caching</a><a href="order">File ordering</a><a href="integrations">Integrations</a><a href="case-study">Case study</a><a href="command-reference">Commands</a><a href="scoring">Scoring</a><a href="architecture">Architecture</a><a href="privacy">Privacy</a><a href="faq">FAQ</a></div></details><a class="gh" href="https://github.com/pinklamb/Krypton"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a></nav></div></header>
-<div class="wrap"><nav class="pages" aria-label="Documentation"><details open><summary>All pages</summary><h2>Start</h2><ul><li><a href="docs">Overview</a></li></ul><h2>Guides</h2><ul><li><a href="review">Review and setup</a></li><li><a href="prompt-caching">Prompt caching</a></li><li><a href="order">File ordering</a></li><li><a href="integrations">Integrations</a></li><li><a href="case-study">Case study</a></li></ul><h2>Reference</h2><ul><li><a href="command-reference" aria-current="page">Commands</a><ul class="sub"><li><a href="#scan">krypton scan</a></li><li><a href="#order">krypton order</a></li><li><a href="#exit">Exit codes</a></li><li><a href="#scanned">What gets scanned</a></li><li><a href="#examples">Examples</a></li></ul></li><li><a href="scoring">Scoring</a></li><li><a href="architecture">Architecture</a></li><li><a href="privacy">Privacy</a></li><li><a href="faq">FAQ</a></li></ul></details></nav><main id="content">
+<div class="wrap"><nav class="pages" aria-label="Documentation"><details open><summary>All pages</summary><h2>Start</h2><ul><li><a href="docs">Overview</a></li></ul><h2>Guides</h2><ul><li><a href="review">Review and setup</a></li><li><a href="prompt-caching">Prompt caching</a></li><li><a href="order">File ordering</a></li><li><a href="integrations">Integrations</a></li><li><a href="case-study">Case study</a></li></ul><h2>Reference</h2><ul><li><a href="command-reference" aria-current="page">Commands</a><ul class="sub"><li><a href="#scan">krypton scan</a></li><li><a href="#order">krypton order</a></li><li><a href="#gate">krypton gate</a></li><li><a href="#update">krypton update</a></li><li><a href="#exit">Exit codes</a></li><li><a href="#scanned">What gets scanned</a></li><li><a href="#examples">Examples</a></li></ul></li><li><a href="scoring">Scoring</a></li><li><a href="architecture">Architecture</a></li><li><a href="privacy">Privacy</a></li><li><a href="faq">FAQ</a></li></ul></details></nav><main id="content">
 
 
 
@@ -86,6 +86,22 @@
 </table></div>
 
 
+<h2 id="gate">krypton gate</h2>
+<pre><code>krypton gate --base SHA [--fail-on-worse true|false] [--target 0-100] [--markdown FILE]</code></pre>
+<p>The pull request gate, for CI (the <a href="integrations#ci">GitHub Action</a> runs it). Scores the code at <code>--base</code> and at the commit checked out now, on this machine, and applies the rules given: never worse, the target for the files the change touched, both, or neither (it only reports). Prints one line, such as <code>Purity ▼ 74% → 70% (−4) · 2 functions worse</code>, and any new waivers. Exit <code>0</code> passed, <code>1</code> a rule was broken, <code>2</code> the base commit is missing (check out with full history).</p>
+<div class="scroll"><table>
+<tr><th>Option</th><th>What it does</th></tr>
+<tr><td><code>--base SHA</code></td><td>The commit to compare with: a hash or a name such as <code>origin/main</code>. Required.</td></tr>
+<tr><td><code>--fail-on-worse true|false</code></td><td>Fail when purity went down. Default <code>false</code>.</td></tr>
+<tr><td><code>--target N</code></td><td>Fail when the files the change touched score below <code>N</code>. Empty or absent: off.</td></tr>
+<tr><td><code>--markdown FILE</code></td><td>Write the scorecard: the line, the rules, each function that got worse (times over the limit before and now) and any new waivers.</td></tr>
+</table></div>
+
+<h2 id="update">krypton update</h2>
+<pre><code>krypton update
+krypton --version</code></pre>
+<p>Downloads the latest release's program for this computer, checks it against the release's <code>SHA256SUMS</code>, and puts it in place of the one running. If the download fails or does not match, nothing is changed (exit <code>11</code>). After a scan or setup at a terminal, at most once a day, Krypton offers the same when a newer release is out; <code>KRYPTON_NO_UPDATE_CHECK=1</code> turns the offer off, and it never runs in CI.</p>
+
 <h2 id="exit">Exit codes</h2>
 <div class="scroll"><table>
 <tr><th>Code</th><th>Meaning</th><th>What to do</th></tr>
@@ -99,9 +115,7 @@
 <tr><td><code>8</code></td><td>Refused: the project is too large to score in one go (over 2,000 files or 3,000,000 tree nodes), or the token counter said no.</td><td>Skip folders with <code>.kryptonignore</code>, or scan a subfolder.</td></tr>
 <tr><td><code>9</code></td><td>The scoring engine failed.</td><td>Not your code: please report it on GitHub with the message.</td></tr>
 <tr><td><code>10</code></td><td>Setup could not finish: the local settings page could not start (often port 7777 is taken).</td><td>Close what uses the port, set <code>KRYPTON_LISTEN</code>, or answer in the terminal.</td></tr>
-<tr><td><code>11</code></td><td>Docker is not installed or not running (from the <code>krypton</code> helper).</td><td>Install or start Docker Desktop.</td></tr>
-<tr><td><code>12</code></td><td>The Krypton image is not built yet, or could not be updated or rebuilt (from the <code>krypton</code> helper).</td><td>Run <code>krypton update</code>; it pulls the code into your clone and rebuilds the image.</td></tr>
-<tr><td><code>75</code></td><td>A newer version is ready; the helper updates your clone and rebuilds.</td><td>Nothing.</td></tr>
+<tr><td><code>11</code></td><td><code>krypton update</code> could not download, check or install the new release. Nothing was changed.</td><td>Check your internet connection and run it again, or run the installer again.</td></tr>
 <tr><td><code>130</code></td><td>Cancelled with Ctrl+C or Esc (while the settings page is open).</td><td>Nothing; run it again when ready.</td></tr>
 </table></div>
 <p>Every failure prints its reason, then a <code>Hint:</code> line with the fix.</p>

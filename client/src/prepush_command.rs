@@ -89,7 +89,7 @@ fn base_for(repo: &Path, pushed: &Pushed, remote_name: &str) -> Result<String, S
 }
 
 /// The files of `sha` written into `dir`, as git stores them (no working-tree changes, nothing written into `.git`).
-fn export(repo: &Path, sha: &str, dir: &Path) -> Result<(), Failure> {
+pub fn export(repo: &Path, sha: &str, dir: &Path) -> Result<(), Failure> {
     fs::create_dir_all(dir).map_err(|error| Failure::Log(format!("cannot create {}: {error}", dir.display())))?;
     let mut archive = Command::new("git")
         .arg("-C")
@@ -109,14 +109,14 @@ fn export(repo: &Path, sha: &str, dir: &Path) -> Result<(), Failure> {
 }
 
 /// Score a folder quietly and read back its summary.
-fn score(folder: &Path, summary: &Path) -> Result<Run, Failure> {
+pub fn score(folder: &Path, summary: &Path) -> Result<Run, Failure> {
     let args = [folder.display().to_string(), "--summary".to_string(), summary.display().to_string(), "--quiet".to_string()];
     crate::scan_command::run(&args)?;
     runlog::read_summary(summary)
 }
 
 /// The target rule's verdict on the lines this push changed, scored in the working tree against the base.
-fn changed_code(repo: &Path, base: &str, target: i64, summary: &Path) -> Result<NewCode, Failure> {
+pub fn changed_code(repo: &Path, base: &str, target: i64, summary: &Path) -> Result<NewCode, Failure> {
     let args =
         [repo.display().to_string(), "--base".to_string(), base.to_string(), "--summary".to_string(), summary.display().to_string(), "--quiet".to_string()];
     match crate::scan_command::run(&args) {

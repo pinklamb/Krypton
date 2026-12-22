@@ -67,6 +67,23 @@ fn worse_count(before: &Run, after: &Run) -> usize {
     after.functions.iter().filter(|(key, now)| before.functions.get(*key).is_none_or(|earlier| *now > earlier)).count()
 }
 
+/// One function a change made worse: its `file::function` key, how many times over the limit it was before (`None` when it was not
+/// over), and how many times it is now.
+pub type Worse = (String, Option<f64>, f64);
+
+/// The functions a change made worse, the worst first.
+#[must_use]
+pub fn worse_functions(before: &Run, after: &Run) -> Vec<Worse> {
+    let mut worse: Vec<Worse> = after
+        .functions
+        .iter()
+        .filter(|(key, now)| before.functions.get(*key).is_none_or(|earlier| *now > earlier))
+        .map(|(key, now)| (key.clone(), before.functions.get(key).copied(), *now))
+        .collect();
+    worse.sort_by(|a, b| b.2.total_cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
+    worse
+}
+
 /// The longest waiver reason shown; a reason is one line of a comment, but nothing stops it being long.
 const REASON_CHARS: usize = 120;
 

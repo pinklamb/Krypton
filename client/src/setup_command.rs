@@ -17,7 +17,7 @@
 //! page where the settings are clicked instead (see `setup_page.rs`).
 //!
 //! The answers are kept in `.krypton/settings.json`, which git never sees; `krypton review` reads them. `krypton` with no command, in a
-//! terminal, starts here, so `docker run -it` on the image is the whole setup.
+//! terminal, starts here.
 
 use std::fs;
 use std::io::{self, BufRead, IsTerminal, Write};
@@ -506,7 +506,7 @@ pub fn run(args: &[String]) -> Result<(), Failure> {
     let options = parse_options(args)?;
     let asking = interactive();
     if !asking && options.mode.is_none() && !options.page {
-        return Err(usage("no terminal to ask in: pass --mode manual or --mode auto, or --page for the settings page (or run the image with docker run -it)"));
+        return Err(usage("no terminal to ask in: pass --mode manual or --mode auto, or --page for the settings page"));
     }
     if asking {
         crate::loader::splash();

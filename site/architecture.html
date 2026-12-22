@@ -48,7 +48,7 @@
 <h1>How Krypton is put together</h1>
 <p class="lede">Krypton is one program that runs on your computer: a parser that turns your code into syntax trees, and the scoring engine that rates them. This page shows how the pieces fit and where each one lives in the code.</p>
 <h2 id="overview">Overview</h2>
-<p>A file is parsed into a <b>syntax tree</b> with <a href="https://tree-sitter.github.io/">tree-sitter</a>, the tree is walked once to record every decision and how deep it sits, and the engine turns those numbers into ratings, flags, hints and the purity score. It all happens inside the <code>krypton</code> command, usually inside its Docker image. Nothing crosses the network.</p>
+<p>A file is parsed into a <b>syntax tree</b> with <a href="https://tree-sitter.github.io/">tree-sitter</a>, the tree is walked once to record every decision and how deep it sits, and the engine turns those numbers into ratings, flags, hints and the purity score. It all happens inside the <code>krypton</code> command on your computer. Nothing crosses the network.</p>
 <h2 id="components">Components</h2>
 <div class="scroll"><table>
 <tr><th>Component</th><th>Code</th><th>What it does</th></tr>

@@ -452,6 +452,10 @@ than a target you saved before, so the bar only rises.
 
 `git push --no-verify` skips the check once. A push Krypton cannot score goes ahead with a warning, so the check never traps you.
 
+The **pull request gate** (`krypton gate`, run by the GitHub Action) applies the same rules to a pull request against its base, on the CI
+machine, with the rules set in the workflow: never worse, the target, both, or neither (report only). Unlike the push check, a pull request
+Krypton cannot score fails the check, with Krypton's reason.
+
 ---
 
 ## 10. Every constant

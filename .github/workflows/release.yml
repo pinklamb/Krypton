@@ -1,7 +1,10 @@
 # Releases Krypton when you push a version tag (git tag v3.1.0 && git push origin v3.1.0):
 #   1. checks the tag matches the client's version in client/Cargo.toml, so a release can never say one number and be another;
-#   2. moves the v3 tag to this release, so workflows that use pinklamb/Krypton@v3 get it, and creates the GitHub release, which is what the
-#      CLI's once-a-day update check reads. People update with `krypton update`: git pull in their clone, then a rebuild of the image.
+#   2. builds the krypton program for each computer below (Linux builds are static, so they run on any distribution; the Windows build
+#      carries its own C runtime), and writes SHA256SUMS for them;
+#   3. creates the GitHub release with those files attached. install.sh / install.ps1 download from it, and `krypton update` and the
+#      once-a-day update check read it;
+#   4. moves the major tag (v3) to this release, so workflows that use pinklamb/Krypton@v3 get it.
 name: Release
 
 on:
@@ -12,11 +15,12 @@ permissions:
   contents: write   # create the release and move the major tag
 
 jobs:
-  release:
+  version:
     runs-on: ubuntu-latest
+    outputs:
+      major: ${{ steps.version.outputs.major }}
     steps:
       - uses: actions/checkout@v7
-
       - name: Check the tag matches the client's version
         id: version
         shell: bash
@@ -28,19 +32,67 @@ jobs:
             echo "The tag says $tag but client/Cargo.toml says $crate; set the version there first." >&2
             exit 1
           fi
-          echo "version=$tag" >> "$GITHUB_OUTPUT"
           echo "major=${tag%%.*}" >> "$GITHUB_OUTPUT"
 
-      - name: Move the major tag to this release
+  build:
+    needs: version
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { os: ubuntu-latest,    target: x86_64-unknown-linux-musl,  asset: krypton-linux-x64,       musl: true }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, asset: krypton-linux-arm64,     musl: true }
+          - { os: macos-latest,     target: aarch64-apple-darwin,       asset: krypton-macos-arm64 }
+          - { os: macos-latest,     target: x86_64-apple-darwin,        asset: krypton-macos-x64 }
+          - { os: windows-latest,   target: x86_64-pc-windows-msvc,     asset: krypton-windows-x64.exe }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the musl toolchain
+        if: matrix.musl
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends musl-tools
+      - name: Build
         shell: bash
         env:
-          MAJOR: ${{ steps.version.outputs.major }}
+          TARGET: ${{ matrix.target }}
+          RUSTFLAGS: ${{ contains(matrix.target, 'windows') && '-C target-feature=+crt-static' || '' }}
         run: |
-          git tag -f "v$MAJOR" "$GITHUB_SHA"
-          git push -f origin "v$MAJOR"
+          set -e
+          rustup target add "$TARGET"
+          cargo build --release --locked --target "$TARGET" --manifest-path client/Cargo.toml
+          built="client/target/$TARGET/release/krypton"
+          case "$TARGET" in *windows*) built="$built.exe" ;; esac
+          mkdir -p out
+          cp "$built" "out/${{ matrix.asset }}"
+          # the Intel macOS build is cross-compiled on an Apple runner, so it is not started here
+          [ "$TARGET" = x86_64-apple-darwin ] || "./out/${{ matrix.asset }}" --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: out/${{ matrix.asset }}
+          if-no-files-found: error
 
+  release:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Write SHA256SUMS
+        working-directory: out
+        run: sha256sum krypton-* > SHA256SUMS && cat SHA256SUMS
       - name: Create the GitHub release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$GITHUB_REF_NAME" --title "Krypton $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" --title "Krypton $GITHUB_REF_NAME" --generate-notes out/*
+      - name: Move the major tag to this release
+        shell: bash
+        env:
+          MAJOR: ${{ needs.version.outputs.major }}
+        run: |
+          git tag -f "v$MAJOR" "$GITHUB_SHA"
+          git push -f origin "v$MAJOR"

@@ -4,9 +4,9 @@
 
 Agents are strong and fast, and every strong thing needs a check. Krypton is that check for code: it gives the code an agent writes a **purity score**, so you can see how bloated or pure it is to understand, after every change. It measures structure (decisions, nesting, bloated functions, tangled wiring) for JavaScript, TypeScript and Python. It runs entirely **on your machine**: a Rust program parses your code into syntax trees and scores them, with no account, no server and nothing uploaded. It is built to sit beside a coding agent: after each change the agent runs Krypton, sees what got heavy, and splits it before the weight costs tokens and invites mistakes. Because the score is kept after every change, you can also see whether your codebase got more or less pure after you switched models, and choose by cost and by what each model does to your code. It is not a linter; run yours too.
 
-You need Docker ([Docker Desktop](https://docs.docker.com/get-docker/) on macOS and Windows, Docker Engine on Linux) and git; nothing else.
+It is one program with nothing else to install: no Docker, no Rust, no runtime. You need git for `--base`, `order` and the push check.
 
-Install it once (it clones Krypton into `~/Krypton`, builds its image, which takes a few minutes the first time, and puts a `krypton` command on your PATH):
+Install it (it downloads the program for your computer from the latest release, checks it against the release's `SHA256SUMS`, and puts `krypton` on your PATH):
 
 ```bash
 # macOS, Linux, WSL, Git Bash
@@ -18,7 +18,7 @@ curl -fsSL https://raw.githubusercontent.com/pinklamb/Krypton/main/install.sh | 
 irm https://raw.githubusercontent.com/pinklamb/Krypton/main/install.ps1 | iex
 ```
 
-Open a new terminal afterwards if it says it added a folder to your PATH. Run the installer again, or `krypton update`, to update. Prefer to read it first? Clone the repository and run `sh install.sh` (or `powershell -ExecutionPolicy Bypass -File install.ps1`) from the clone; it then installs that clone. Settings: `KRYPTON_SRC` (where the clone lives), `KRYPTON_IMAGE`, and `--no-modify-path` / `-NoModifyPath` to leave your PATH alone.
+Open a new terminal afterwards if it says it added a folder to your PATH, then check with `krypton --version`. Releases are built for macOS (Apple and Intel), Linux (x64 and ARM, static, any distribution) and Windows (x64; also runs on Windows on ARM); the program can also be downloaded by hand from the [releases page](https://github.com/pinklamb/Krypton/releases). Prefer to build it yourself? With [Rust](https://rustup.rs) installed, `sh install.sh --from-source` builds it (from a clone, that clone). Settings: `KRYPTON_VERSION` (a release to install instead of the latest), `KRYPTON_BIN_DIR`, and `--no-modify-path` / `-NoModifyPath` to leave your PATH alone.
 
 Then, in your project:
 
@@ -28,7 +28,7 @@ krypton                                   # once per project: maps the codebase,
                                           # and can install a pre-push check that holds every git push to your rule
 ```
 
-Updates: after a scan or setup at a terminal, at most once a day, Krypton says when a new version is out and asks *Update now?*; yes runs `git pull` in your clone and rebuilds the image, and `krypton update` does the same any time.
+Updates: after a scan or setup at a terminal, at most once a day, Krypton says when a new version is out and asks *Update now?*; yes downloads the new program, checks it against the release's checksums and puts it in place of the old one, and `krypton update` does the same any time.
 
 Everyday commands:
 
@@ -37,6 +37,32 @@ krypton scan src                          # the review for a folder
 krypton scan . --base origin/main         # only what this branch changed (exit code 1 when it fails)
 krypton order . --subdir src --model gpt-4o           # should this prompt's files be reordered?
 ```
+
+### The pull request gate
+
+The same check runs on GitHub for every pull request, on GitHub's machine: no account, no secret, nothing sent to Krypton. Add `.github/workflows/krypton.yml`:
+
+```yaml
+name: Krypton
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write          # only for the comment; leave it out with comment: "false"
+jobs:
+  krypton:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0        # the gate needs the base commit
+      - uses: pinklamb/Krypton@v2
+        with:
+          fail-on-worse: "true" # fail when the pull request lowers purity
+          # target: "70"        # and/or: the files it changes must reach 70
+          # comment: "false"    # no pull request comment, only the run summary
+```
+
+The Krypton check passes or fails with one line (`Purity ▼ 74% → 70% (−4) · 2 functions worse`); the scorecard, with each function that got worse and any new waivers, goes to the run summary and to one comment on the pull request that is edited on every push. The first run builds Krypton (a few minutes); later runs reuse the build. Make the check required in your branch protection to block merging. Locally, `krypton gate --base origin/main` runs the same check on the commit you have checked out.
 
 
 ## How scoring works
@@ -107,6 +133,8 @@ Start with the [documentation site](https://pinklamb.github.io/Krypton/): gettin
 | [`client/engine/`](client/engine/) | the scoring engine: ratings, flags, the purity score ([SCORING.md](SCORING.md)) |
 | [`site/`](site/) | the documentation site (deployed to GitHub Pages by `.github/workflows/pages.yml`) |
 | [`dashboard/`](dashboard/) | the static server for the site, with its Dockerfile and deploy notes |
+| [`action.yml`](action.yml) | the pull request gate for GitHub Actions: builds Krypton on the runner and runs `krypton gate` |
+| [`install.sh`](install.sh), [`install.ps1`](install.ps1) | the installers: download the release's program for this computer and check its checksum |
 | [`scripts/`](scripts/) | `build_scoring_page.py`: builds `site/scoring.html` from `SCORING.md` |
 
 ## Status

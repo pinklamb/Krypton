@@ -1,7 +1,6 @@
 //! The settings page of `krypton setup --page`: a one-time page on this computer where a person clicks the settings instead of typing them.
 //!
-//! It is a tiny HTTP server built on the standard library. It listens on `127.0.0.1:7777` (or `KRYPTON_LISTEN`, which the Docker image sets
-//! to `0.0.0.0:7777` so a port published as `-p 127.0.0.1:7777:7777` reaches it), serves one page at a secret link, and stops as soon as
+//! It is a tiny HTTP server built on the standard library. It listens on `127.0.0.1:7777` (or `KRYPTON_LISTEN`), serves one page at a secret link, and stops as soon as
 //! the settings are saved.
 //!
 //! Any web page open in the browser can send requests to this computer, so the page guards itself:
@@ -218,8 +217,8 @@ pub fn choose(listen: &str, current: &Settings, theme: Theme) -> Result<Settings
     }
 }
 
-/// Say so when the page listens where other computers could reach it. Inside the Docker image it must listen on every interface (a
-/// container's own loopback cannot be published); there `-p 127.0.0.1:7777:7777` keeps it on this computer, so nothing is said.
+/// Say so when the page listens where other computers could reach it (only when `KRYPTON_LISTEN` asks for that; inside a container it
+/// must listen on every interface, and publishing the port as `-p 127.0.0.1:7777:7777` keeps it on this computer).
 fn warn_if_open(address: std::net::SocketAddr) {
     if !address.ip().is_loopback() && !std::path::Path::new("/.dockerenv").exists() {
         eprintln!("note: the settings page listens on {address}, which other computers on your network can reach; its link's secret still guards it");

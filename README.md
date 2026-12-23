@@ -2,11 +2,9 @@
 
 **The guardrail for coding agents.** Site and docs: https://pinklamb.github.io/Krypton/
 
-Agents are strong and fast, and every strong thing needs a check. Krypton is that check for code: it gives the code an agent writes a **purity score**, so you can see how bloated or pure it is to understand, after every change. It measures structure (decisions, nesting, bloated functions, tangled wiring) for JavaScript, TypeScript and Python. It runs entirely **on your machine**: a Rust program parses your code into syntax trees and scores them, with no account, no server and nothing uploaded. It is built to sit beside a coding agent: after each change the agent runs Krypton, sees what got heavy, and splits it before the weight costs tokens and invites mistakes. Because the score is kept after every change, you can also see whether your codebase got more or less pure after you switched models, and choose by cost and by what each model does to your code. It is not a linter; run yours too.
+Agents are strong and fast, but even they need guardrails. Krypton is that check for code: it gives the code an agent writes a **purity score**, so you can see how bloated or pure it is to understand, after every change. It measures structure (decisions, nesting, bloated functions, tangled wiring) for JavaScript, TypeScript and Python. It runs entirely **on your machine**: a Rust program parses your code into syntax trees and scores them, with no account, no server and nothing uploaded. It is built to sit beside a coding agent: after each change the agent runs Krypton, sees what got heavy, and splits it before the weight costs tokens and invites mistakes. Because the score is kept after every change, you can also see whether your codebase got more or less pure after you switched models, and choose by cost and by what each model does to your code. It is not a linter; run yours too.
 
-What you need:
-
-- git, for `--base`, `order` and the push check
+It is one program with nothing else to install: no Docker, no Rust, no runtime. You need git for `--base`, `order` and the push check.
 
 Install it (it downloads the program for your computer from the latest release, checks it against the release's `SHA256SUMS`, and puts `krypton` on your PATH):
 
